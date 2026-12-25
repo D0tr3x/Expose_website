@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { GallerySummary, StudioStats } from "@/lib/types";
 import { formatBytes, formatShootDate, plural } from "@/lib/format";
+import { CheckIcon, ExternalLinkIcon, HeartIcon } from "@/components/Icons";
 
 type ModalState =
   | { kind: "new" }
@@ -161,13 +162,19 @@ export default function Dashboard({
                 <div className="strip-actions">
                   <StatusBadge g={g} />
                   <button className="link-btn" onClick={() => setModal({ kind: "password", g })}>
-                    {g.hasPassword ? "Password ✓" : "Set password"}
+                    {g.hasPassword ? (
+                      <>
+                        Password <CheckIcon size={12} />
+                      </>
+                    ) : (
+                      "Set password"
+                    )}
                   </button>
                   <button className="link-btn" onClick={() => copyLink(g)}>
                     Copy link
                   </button>
                   <button className="link-btn" onClick={() => setModal({ kind: "feedback", g })}>
-                    ♥ {g.likeCount} · {plural(g.commentCount, "comment")}
+                    <HeartIcon size={12} /> {g.likeCount} · {plural(g.commentCount, "comment")}
                   </button>
                   <button className="link-btn muted" onClick={() => toggleDisabled(g)}>
                     {g.disabled ? "Enable link" : "Disable link"}
@@ -176,7 +183,7 @@ export default function Dashboard({
                     Edit
                   </Link>
                   <a className="link-btn" href={`/g/${g.slug}`} target="_blank" rel="noreferrer">
-                    Open live ↗
+                    Open live <ExternalLinkIcon size={11} />
                   </a>
                   <button className="link-btn danger" onClick={() => setModal({ kind: "delete", g })}>
                     Delete

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { MediaAsset } from "@/lib/types";
 import { previewUrl } from "@/components/JustifiedGrid";
+import { CheckIcon, CloseIcon } from "@/components/Icons";
 
 export default function ManageImagesOverlay({
   slug,
@@ -141,7 +142,13 @@ export default function ManageImagesOverlay({
                         onClick={() => onSetHero(asset.id)}
                         title="Use as studio cover banner"
                       >
-                        {heroAssetId === asset.id ? "Cover ✓" : "Set Cover"}
+                        {heroAssetId === asset.id ? (
+                          <>
+                            Cover <CheckIcon size={11} />
+                          </>
+                        ) : (
+                          "Set Cover"
+                        )}
                       </button>
                       <button
                         type="button"
@@ -149,7 +156,7 @@ export default function ManageImagesOverlay({
                         onClick={() => removeAsset(asset.id)}
                         aria-label={`Remove ${asset.originalName}`}
                       >
-                        ×
+                        <CloseIcon size={12} />
                       </button>
                     </div>
                   </div>

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { sanitizeRichText } from "@/lib/sanitize";
+import { AlignCenterIcon, AlignLeftIcon, AlignRightIcon } from "@/components/Icons";
 
 const FONT_SIZES = [12, 14, 16, 18, 22, 28, 36, 48];
 
@@ -182,7 +183,7 @@ export default function TextBlockEditor({
             onClick={() => applyAlign("left")}
             title="Align left"
           >
-            ≡
+            <AlignLeftIcon size={14} />
           </button>
           <button
             type="button"
@@ -190,7 +191,7 @@ export default function TextBlockEditor({
             onClick={() => applyAlign("center")}
             title="Align center"
           >
-            ☰
+            <AlignCenterIcon size={14} />
           </button>
           <button
             type="button"
@@ -198,7 +199,7 @@ export default function TextBlockEditor({
             onClick={() => applyAlign("right")}
             title="Align right"
           >
-            ≣
+            <AlignRightIcon size={14} />
           </button>
 
           <span className="ed-tb-sep" />

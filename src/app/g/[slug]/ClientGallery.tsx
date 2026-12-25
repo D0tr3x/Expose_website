@@ -6,6 +6,13 @@ import { formatShootDate, plural } from "@/lib/format";
 import { sanitizeRichText } from "@/lib/sanitize";
 import JustifiedGrid, { previewUrl } from "@/components/JustifiedGrid";
 import VideoPlayer from "@/components/VideoPlayer";
+import {
+  CheckIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CloseIcon,
+  HeartIcon,
+} from "@/components/Icons";
 import "./gallery.css";
 
 export default function ClientGallery({
@@ -210,7 +217,7 @@ export default function ClientGallery({
             aria-label={isSelected ? "Deselect photo" : "Select photo"}
             aria-pressed={isSelected}
           >
-            {isSelected ? "✓" : ""}
+            {isSelected && <CheckIcon size={13} />}
           </button>
         )}
 
@@ -222,9 +229,7 @@ export default function ClientGallery({
           aria-label={isLiked ? "Unlike photo" : "Like photo"}
           aria-pressed={isLiked}
         >
-          <svg viewBox="0 0 24 24" width="18" height="18" fill={isLiked ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8">
-            <path d="M12 20.6s-7.5-4.7-9.5-9.1C1 8.2 3 4.5 6.8 4.5c2.1 0 3.7 1.1 5.2 2.9 1.5-1.8 3.1-2.9 5.2-2.9 3.8 0 5.8 3.7 4.3 7-2 4.4-9.5 9.1-9.5 9.1z" />
-          </svg>
+          <HeartIcon size={18} filled={isLiked} />
         </button>
       </>
     );
@@ -432,7 +437,7 @@ export default function ClientGallery({
             onClick={() => setLightboxId(null)}
             aria-label="Close lightbox"
           >
-            ×
+            <CloseIcon size={22} />
           </button>
 
           {lightboxIdx > 0 && (
@@ -445,7 +450,7 @@ export default function ClientGallery({
               }}
               aria-label="Previous photo"
             >
-              ‹
+              <ChevronLeftIcon size={20} />
             </button>
           )}
 
@@ -459,13 +464,14 @@ export default function ClientGallery({
               }}
               aria-label="Next photo"
             >
-              ›
+              <ChevronRightIcon size={20} />
             </button>
           )}
 
           <div className="cg-lb-stage" onClick={(e) => e.target === e.currentTarget && setLightboxId(null)}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
+              key={lightboxAsset.id}
               src={previewUrl(slug, lightboxAsset)}
               alt=""
               className="cg-lb-img"
@@ -480,14 +486,16 @@ export default function ClientGallery({
               className={`cg-lb-action${interactions.likes[lightboxAsset.id] ? " is-liked" : ""}`}
               onClick={() => toggleLike(lightboxAsset.id)}
             >
-              {interactions.likes[lightboxAsset.id] ? "♥ Liked" : "♡ Like"}
+              <HeartIcon size={13} filled={!!interactions.likes[lightboxAsset.id]} />
+              <span>{interactions.likes[lightboxAsset.id] ? "Liked" : "Like"}</span>
             </button>
             <button
               type="button"
               className={`cg-lb-action${selected.has(lightboxAsset.id) ? " is-selected" : ""}`}
               onClick={() => toggleSelect(lightboxAsset.id)}
             >
-              {selected.has(lightboxAsset.id) ? "✓ Selected" : "Select"}
+              {selected.has(lightboxAsset.id) && <CheckIcon size={13} />}
+              <span>{selected.has(lightboxAsset.id) ? "Selected" : "Select"}</span>
             </button>
             <button
               type="button"

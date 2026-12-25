@@ -5,6 +5,16 @@ import Link from "next/link";
 import type { ContentBlock, MediaAsset, VideoMode } from "@/lib/types";
 import JustifiedGrid, { previewUrl } from "@/components/JustifiedGrid";
 import VideoPlayer from "@/components/VideoPlayer";
+import {
+  ArrowLeftIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  PencilIcon,
+  PlusIcon,
+  RedoIcon,
+  UndoIcon,
+  UploadIcon,
+} from "@/components/Icons";
 import TextBlockEditor from "./TextBlockEditor";
 import ReorderModal from "./ReorderModal";
 import ManageImagesOverlay from "./ManageImagesOverlay";
@@ -259,7 +269,7 @@ export default function GalleryEditor({
       <header className="ed-topbar">
         <div className="ed-topbar-left">
           <Link href="/studio" className="ed-back">
-            ← Studio
+            <ArrowLeftIcon size={13} /> Studio
           </Link>
           <input
             className="ed-title-input"
@@ -294,7 +304,7 @@ export default function GalleryEditor({
             onClick={undo}
             title="Undo (Ctrl+Z)"
           >
-            ↶ Undo
+            <UndoIcon size={13} /> Undo
           </button>
           <button
             type="button"
@@ -303,7 +313,7 @@ export default function GalleryEditor({
             onClick={redo}
             title="Redo (Ctrl+Y)"
           >
-            ↷ Redo
+            <RedoIcon size={13} /> Redo
           </button>
           <a
             className="ed-top-btn"
@@ -464,7 +474,7 @@ function InsertDivider({
         aria-label={`Insert content at position ${index + 1}`}
         onClick={onToggle}
       >
-        +
+        <PlusIcon size={14} />
       </button>
 
       {open && (
@@ -557,8 +567,9 @@ function RowWrapper({
       {/* Top-Left Blue Pill */}
       <div className="ed-pill-anchor" onClick={(e) => e.stopPropagation()}>
         <button type="button" className="ed-row-pill" onClick={onTogglePill}>
-          <span>✎ {pillLabel}</span>
-          <span className="ed-caret">▾</span>
+          <PencilIcon size={11} />
+          <span>{pillLabel}</span>
+          <ChevronDownIcon size={11} className="ed-caret" />
         </button>
 
         {pillOpen && (
@@ -576,15 +587,17 @@ function RowWrapper({
                 <div className="ed-pill-sep" />
                 <button
                   type="button"
+                  className="ed-pill-opt"
                   onClick={() => onChangeVideoMode("muted-loop")}
                 >
-                  {block.mode === "muted-loop" ? "✓ " : ""}Muted Loop
+                  {block.mode === "muted-loop" && <CheckIcon size={12} />} Muted Loop
                 </button>
                 <button
                   type="button"
+                  className="ed-pill-opt"
                   onClick={() => onChangeVideoMode("controls")}
                 >
-                  {block.mode === "controls" ? "✓ " : ""}Player Controls
+                  {block.mode === "controls" && <CheckIcon size={12} />} Player Controls
                 </button>
                 <button
                   type="button"
@@ -720,8 +733,8 @@ function EmptyUploadModule({
         disabled={uploading}
         onClick={() => inputRef.current?.click()}
       >
-        <span className="ed-upload-circle" aria-hidden>
-          {uploading ? "…" : "↑"}
+        <span className={`ed-upload-circle${uploading ? " is-busy" : ""}`} aria-hidden>
+          <UploadIcon size={22} />
         </span>
         <span className="ed-upload-label">{uploading ? "Uploading…" : "Upload Files"}</span>
       </button>

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { ContentBlock } from "@/lib/types";
 import { thumbUrl } from "@/components/JustifiedGrid";
+import { ArrowDownIcon, ArrowUpIcon, GripIcon, PlayIcon } from "@/components/Icons";
 
 function labelFor(block: ContentBlock): string {
   switch (block.type) {
@@ -82,13 +83,15 @@ export default function ReorderModal({
                 }}
               >
                 <span className="ed-reorder-handle" aria-hidden>
-                  =
+                  <GripIcon size={14} />
                 </span>
                 <div className="ed-reorder-thumb-grid">
                   {block.type === "text" ? (
                     <span className="ed-reorder-badge">T</span>
                   ) : block.type === "video" ? (
-                    <span className="ed-reorder-badge">▶</span>
+                    <span className="ed-reorder-badge">
+                      <PlayIcon size={14} />
+                    </span>
                   ) : (
                     [0, 1, 2, 3].map((slot) =>
                       thumbs[slot] ? (
@@ -108,7 +111,7 @@ export default function ReorderModal({
                     onClick={() => move(idx, idx - 1)}
                     aria-label="Move up"
                   >
-                    ↑
+                    <ArrowUpIcon size={13} />
                   </button>
                   <button
                     type="button"
@@ -116,7 +119,7 @@ export default function ReorderModal({
                     onClick={() => move(idx, idx + 1)}
                     aria-label="Move down"
                   >
-                    ↓
+                    <ArrowDownIcon size={13} />
                   </button>
                 </div>
               </div>

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { MediaAsset, VideoMode } from "@/lib/types";
 import { videoUrl } from "./JustifiedGrid";
+import { FullscreenIcon, PauseIcon, PlayIcon, VolumeOffIcon, VolumeOnIcon } from "./Icons";
 
 export default function VideoPlayer({
   slug,
@@ -89,9 +90,9 @@ export default function VideoPlayer({
         onEnded={() => setPlaying(false)}
       />
       {mode === "controls" && (
-        <div className="vp-controls">
+        <div className={`vp-controls${!playing ? " is-visible" : ""}`}>
           <button type="button" className="vp-btn" onClick={togglePlay} aria-label={playing ? "Pause" : "Play"}>
-            {playing ? "❚❚" : "▶"}
+            {playing ? <PauseIcon size={15} /> : <PlayIcon size={15} />}
           </button>
           <input
             type="range"
@@ -104,10 +105,10 @@ export default function VideoPlayer({
             aria-label="Seek video"
           />
           <button type="button" className="vp-btn" onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"}>
-            {muted ? "Muted" : "Sound"}
+            {muted ? <VolumeOffIcon size={15} /> : <VolumeOnIcon size={15} />}
           </button>
           <button type="button" className="vp-btn" onClick={fullscreen} aria-label="Fullscreen">
-            ⛶
+            <FullscreenIcon size={14} />
           </button>
         </div>
       )}
