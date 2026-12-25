@@ -1,0 +1,223 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { sanitizeRichText } from "@/lib/sanitize";
+
+const FONT_SIZES = [12, 14, 16, 18, 22, 28, 36, 48];
+
+export default function TextBlockEditor({
+  html,
+  align = "left",
+  onChange,
+}: {
+  html: string;
+  align?: "left" | "center" | "right";
+  onChange: (next: { html: string; align: "left" | "center" | "right" }) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [focused, setFocused] = useState(false);
+  const [blockTag, setBlockTag] = useState("p");
+  const [fontSize, setFontSize] = useState("16");
+  const [color, setColor] = useState("#111111");
+  const lastHtml = useRef(html);
+
+  // Sync external updates (e.g. Undo/Redo) into contentEditable without resetting caret during typing
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (html !== lastHtml.current) {
+      el.innerHTML = html;
+      lastHtml.current = html;
+    }
+  }, [html]);
+
+  // Initial mount populate
+  useEffect(() => {
+    if (ref.current) {
+      ref.current.innerHTML = html;
+      lastHtml.current = html;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function emit(nextAlign = align) {
+    const el = ref.current;
+    if (!el) return;
+    const raw = el.innerHTML;
+    const isEmpty = !el.textContent?.trim() && !raw.includes("<br");
+    const clean = isEmpty ? "" : sanitizeRichText(raw);
+    lastHtml.current = clean;
+    onChange({ html: clean, align: nextAlign });
+  }
+
+  function exec(cmd: string, value?: string) {
+    ref.current?.focus();
+    document.execCommand(cmd, false, value);
+    emit();
+  }
+
+  function applyBlock(tag: string) {
+    setBlockTag(tag);
+    ref.current?.focus();
+    document.execCommand("formatBlock", false, `<${tag}>`);
+    emit();
+  }
+
+  function applyFontSize(px: string) {
+    setFontSize(px);
+    ref.current?.focus();
+    // Use execCommand fontSize with a sentinel then replace <font size="7"> with inline style
+    document.execCommand("fontSize", false, "7");
+    const el = ref.current;
+    if (el) {
+      el.querySelectorAll('font[size="7"]').forEach((node) => {
+        const span = document.createElement("span");
+        span.style.fontSize = `${px}px`;
+        span.innerHTML = node.innerHTML;
+        node.replaceWith(span);
+      });
+    }
+    emit();
+  }
+
+  function applyColor(hex: string) {
+    setColor(hex);
+    exec("foreColor", hex);
+  }
+
+  function applyAlign(next: "left" | "center" | "right") {
+    emit(next);
+  }
+
+  function clearFormatting() {
+    ref.current?.focus();
+    document.execCommand("removeFormat", false);
+    document.execCommand("formatBlock", false, "<p>");
+    setBlockTag("p");
+    setFontSize("16");
+    setColor("#111111");
+    emit("left");
+  }
+
+  const isEmpty = !html || html === "<br>" || html === "<br />";
+
+  return (
+    <div
+      className={`ed-text-wrap${focused ? " is-focused" : ""}${isEmpty ? " is-empty" : ""}`}
+      onFocus={() => setFocused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setFocused(false);
+          emit();
+        }
+      }}
+    >
+      {focused && (
+        <div
+          className="ed-text-toolbar"
+          role="toolbar"
+          aria-label="Text formatting"
+          onMouseDown={(e) => {
+            // Keep selection inside contentEditable when clicking toolbar buttons
+            if ((e.target as HTMLElement).tagName !== "SELECT" && (e.target as HTMLElement).tagName !== "INPUT") {
+              e.preventDefault();
+            }
+          }}
+        >
+          <select
+            className="ed-tb-select"
+            value={blockTag}
+            onChange={(e) => applyBlock(e.target.value)}
+            aria-label="Text style"
+          >
+            <option value="p">Paragraph</option>
+            <option value="h1">Heading 1</option>
+            <option value="h2">Heading 2</option>
+            <option value="h3">Heading 3</option>
+          </select>
+
+          <select
+            className="ed-tb-select ed-tb-size"
+            value={fontSize}
+            onChange={(e) => applyFontSize(e.target.value)}
+            aria-label="Font size"
+          >
+            {FONT_SIZES.map((s) => (
+              <option key={s} value={String(s)}>
+                {s}
+              </option>
+            ))}
+          </select>
+
+          <span className="ed-tb-sep" />
+
+          <button type="button" className="ed-tb-btn" onClick={() => exec("bold")} title="Bold">
+            <strong>B</strong>
+          </button>
+          <button type="button" className="ed-tb-btn" onClick={() => exec("italic")} title="Italic">
+            <em>I</em>
+          </button>
+          <button type="button" className="ed-tb-btn" onClick={() => exec("underline")} title="Underline">
+            <u>U</u>
+          </button>
+
+          <span className="ed-tb-sep" />
+
+          <label className="ed-tb-color" title="Text color">
+            <span>A</span>
+            <span className="ed-tb-swatch" style={{ background: color }} />
+            <input
+              type="color"
+              value={color}
+              onChange={(e) => applyColor(e.target.value)}
+              aria-label="Text color"
+            />
+          </label>
+
+          <span className="ed-tb-sep" />
+
+          <button
+            type="button"
+            className={`ed-tb-btn${align === "left" ? " is-active" : ""}`}
+            onClick={() => applyAlign("left")}
+            title="Align left"
+          >
+            ≡
+          </button>
+          <button
+            type="button"
+            className={`ed-tb-btn${align === "center" ? " is-active" : ""}`}
+            onClick={() => applyAlign("center")}
+            title="Align center"
+          >
+            ☰
+          </button>
+          <button
+            type="button"
+            className={`ed-tb-btn${align === "right" ? " is-active" : ""}`}
+            onClick={() => applyAlign("right")}
+            title="Align right"
+          >
+            ≣
+          </button>
+
+          <span className="ed-tb-sep" />
+
+          <button type="button" className="ed-tb-btn" onClick={clearFormatting} title="Clear formatting">
+            Tₓ
+          </button>
+        </div>
+      )}
+
+      <div
+        ref={ref}
+        className="ed-text-editable"
+        contentEditable
+        suppressContentEditableWarning
+        data-placeholder="Enter your text here..."
+        style={{ textAlign: align }}
+        onInput={() => emit()}
+      />
+    </div>
+  );
+}

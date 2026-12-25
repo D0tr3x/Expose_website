@@ -1,0 +1,730 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import type { ContentBlock, MediaAsset, VideoMode } from "@/lib/types";
+import JustifiedGrid, { previewUrl } from "@/components/JustifiedGrid";
+import VideoPlayer from "@/components/VideoPlayer";
+import TextBlockEditor from "./TextBlockEditor";
+import ReorderModal from "./ReorderModal";
+import ManageImagesOverlay from "./ManageImagesOverlay";
+import "./editor.css";
+
+interface EditorMeta {
+  slug: string;
+  title: string;
+  shootDate: string;
+  heroAssetId: string | null;
+  publishedAt: string | null;
+  hasUnpublishedChanges: boolean;
+  disabled: boolean;
+  hasPassword: boolean;
+}
+
+function uid() {
+  return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+}
+
+export default function GalleryEditor({
+  initialMeta,
+  initialBlocks,
+}: {
+  initialMeta: EditorMeta;
+  initialBlocks: ContentBlock[];
+}) {
+  const [meta, setMeta] = useState<EditorMeta>(initialMeta);
+  const [history, setHistory] = useState<ContentBlock[][]>([initialBlocks]);
+  const [histIdx, setHistIdx] = useState(0);
+  const blocks = history[histIdx];
+
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [publishing, setPublishing] = useState(false);
+  const [toast, setToast] = useState("");
+
+  // Popups & modals
+  const [openInsertAt, setOpenInsertAt] = useState<number | null>(null);
+  const [openPillId, setOpenPillId] = useState<string | null>(null);
+  const [reorderOpen, setReorderOpen] = useState(false);
+  const [manageBlockId, setManageBlockId] = useState<string | null>(null);
+  const [uploadingBlockId, setUploadingBlockId] = useState<string | null>(null);
+
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const didMount = useRef(false);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(""), 2400);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  // Close popups on outside click or Escape
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setOpenInsertAt(null);
+        setOpenPillId(null);
+      }
+      const target = e.target as HTMLElement | null;
+      const inInput =
+        target &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
+      if (!inInput && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+      } else if (!inInput && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        redo();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const commitBlocks = useCallback(
+    (next: ContentBlock[]) => {
+      setHistory((prev) => {
+        const sliced = prev.slice(0, histIdx + 1);
+        const capped = sliced.length >= 60 ? sliced.slice(sliced.length - 59) : sliced;
+        return [...capped, next];
+      });
+      setHistIdx((i) => Math.min(i + 1, 59));
+      setMeta((m) => ({ ...m, hasUnpublishedChanges: true }));
+    },
+    [histIdx],
+  );
+
+  function undo() {
+    if (histIdx > 0) setHistIdx((i) => i - 1);
+  }
+
+  function redo() {
+    if (histIdx < history.length - 1) setHistIdx((i) => i + 1);
+  }
+
+  // Debounced autosave of draft.json
+  useEffect(() => {
+    if (!didMount.current) {
+      didMount.current = true;
+      return;
+    }
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    setSaveState("saving");
+    saveTimer.current = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/studio/galleries/${meta.slug}/draft`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ blocks }),
+        });
+        if (!res.ok) throw new Error("Failed to save draft");
+        setSaveState("saved");
+      } catch {
+        setSaveState("error");
+      }
+    }, 450);
+    return () => {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+    };
+  }, [blocks, meta.slug]);
+
+  async function saveMetaPatch(patch: Partial<Pick<EditorMeta, "title" | "shootDate" | "heroAssetId">>) {
+    try {
+      const res = await fetch(`/api/studio/galleries/${meta.slug}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to update");
+      setMeta((m) => ({ ...m, ...data.meta }));
+    } catch (e) {
+      setToast((e as Error).message);
+    }
+  }
+
+  async function publishLive() {
+    setPublishing(true);
+    try {
+      // Flush latest draft first
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      const saveRes = await fetch(`/api/studio/galleries/${meta.slug}/draft`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ blocks }),
+      });
+      if (!saveRes.ok) throw new Error("Could not save draft before publishing");
+
+      const pubRes = await fetch(`/api/studio/galleries/${meta.slug}/publish`, { method: "POST" });
+      const data = await pubRes.json().catch(() => ({}));
+      if (!pubRes.ok) throw new Error(data.error || "Publish failed");
+      setMeta((m) => ({ ...m, ...data.meta }));
+      setSaveState("saved");
+      setToast("Live site updated");
+    } catch (e) {
+      setToast((e as Error).message);
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  function insertBlock(index: number, type: ContentBlock["type"]) {
+    let block: ContentBlock;
+    if (type === "image") block = { id: uid(), type: "image", asset: null };
+    else if (type === "grid") block = { id: uid(), type: "grid", assets: [] };
+    else if (type === "video") block = { id: uid(), type: "video", asset: null, mode: "muted-loop" };
+    else block = { id: uid(), type: "text", html: "", align: "left" };
+
+    const next = [...blocks];
+    next.splice(index, 0, block);
+    commitBlocks(next);
+    setOpenInsertAt(null);
+  }
+
+  function updateBlock(id: string, updater: (b: ContentBlock) => ContentBlock) {
+    commitBlocks(blocks.map((b) => (b.id === id ? updater(b) : b)));
+  }
+
+  function deleteBlock(id: string) {
+    commitBlocks(blocks.filter((b) => b.id !== id));
+    setOpenPillId(null);
+  }
+
+  async function uploadImages(files: FileList | File[]): Promise<MediaAsset[]> {
+    const list = Array.from(files);
+    const form = new FormData();
+    for (const f of list) form.append("files", f);
+    const res = await fetch(`/api/studio/galleries/${meta.slug}/upload`, {
+      method: "POST",
+      body: form,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Upload failed");
+    return data.assets as MediaAsset[];
+  }
+
+  async function uploadVideo(file: File): Promise<MediaAsset> {
+    // Stream raw binary so large videos up to 1 GB don't buffer in multipart memory
+    const res = await fetch(
+      `/api/studio/galleries/${meta.slug}/upload?filename=${encodeURIComponent(file.name)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": file.type || "video/mp4" },
+        body: file,
+      },
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Video upload failed");
+    return (data.assets as MediaAsset[])[0];
+  }
+
+  async function handleBlockUpload(block: ContentBlock, files: FileList | File[]) {
+    const arr = Array.from(files);
+    if (!arr.length) return;
+    setUploadingBlockId(block.id);
+    try {
+      if (block.type === "video") {
+        const asset = await uploadVideo(arr[0]);
+        updateBlock(block.id, (b) => (b.type === "video" ? { ...b, asset } : b));
+      } else if (block.type === "image") {
+        const [asset] = await uploadImages([arr[0]]);
+        if (asset) updateBlock(block.id, (b) => (b.type === "image" ? { ...b, asset } : b));
+      } else if (block.type === "grid") {
+        const assets = await uploadImages(arr);
+        updateBlock(block.id, (b) => (b.type === "grid" ? { ...b, assets: [...b.assets, ...assets] } : b));
+      }
+    } catch (e) {
+      setToast((e as Error).message);
+    } finally {
+      setUploadingBlockId(null);
+    }
+  }
+
+  const manageBlock = manageBlockId ? blocks.find((b) => b.id === manageBlockId) : null;
+  const statusLabel = !meta.publishedAt
+    ? "Draft"
+    : meta.hasUnpublishedChanges
+      ? "Draft changes"
+      : "Live";
+
+  return (
+    <div
+      className="ed-page"
+      onClick={() => {
+        if (openInsertAt !== null) setOpenInsertAt(null);
+        if (openPillId !== null) setOpenPillId(null);
+      }}
+    >
+      {/* Slim Full-Width Top Editor Bar */}
+      <header className="ed-topbar">
+        <div className="ed-topbar-left">
+          <Link href="/studio" className="ed-back">
+            ← Studio
+          </Link>
+          <input
+            className="ed-title-input"
+            value={meta.title}
+            onChange={(e) => setMeta((m) => ({ ...m, title: e.target.value }))}
+            onBlur={() => meta.title.trim() && saveMetaPatch({ title: meta.title.trim() })}
+            aria-label="Gallery title"
+          />
+          <input
+            className="ed-date-input"
+            type="date"
+            value={meta.shootDate}
+            onChange={(e) => {
+              const v = e.target.value;
+              setMeta((m) => ({ ...m, shootDate: v }));
+              if (/^\d{4}-\d{2}-\d{2}$/.test(v)) saveMetaPatch({ shootDate: v });
+            }}
+            aria-label="Shoot date"
+          />
+          <span className={`ed-status-badge ${statusLabel === "Live" ? "is-live" : ""}`}>
+            {statusLabel}
+          </span>
+          {saveState === "saving" && <span className="ed-save-hint">Saving…</span>}
+          {saveState === "error" && <span className="ed-save-hint is-err">Save failed</span>}
+        </div>
+
+        <div className="ed-topbar-right">
+          <button
+            type="button"
+            className="ed-top-btn"
+            disabled={histIdx === 0}
+            onClick={undo}
+            title="Undo (Ctrl+Z)"
+          >
+            ↶ Undo
+          </button>
+          <button
+            type="button"
+            className="ed-top-btn"
+            disabled={histIdx >= history.length - 1}
+            onClick={redo}
+            title="Redo (Ctrl+Y)"
+          >
+            ↷ Redo
+          </button>
+          <a
+            className="ed-top-btn"
+            href={`/g/${meta.slug}?preview=1`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Preview
+          </a>
+          <button
+            type="button"
+            className="ed-publish-btn"
+            disabled={publishing}
+            onClick={publishLive}
+          >
+            {publishing ? "Updating…" : "Update Live Site"}
+          </button>
+        </div>
+      </header>
+
+      {/* Full-Width 1:1 WYSIWYG Canvas (max-width 1800px, 8px gutters) */}
+      <main className="container ed-canvas">
+        <InsertDivider
+          index={0}
+          alwaysVisible={blocks.length === 0}
+          open={openInsertAt === 0}
+          onToggle={(e) => {
+            e.stopPropagation();
+            setOpenPillId(null);
+            setOpenInsertAt((cur) => (cur === 0 ? null : 0));
+          }}
+          onSelect={(type) => insertBlock(0, type)}
+        />
+
+        {blocks.length === 0 && (
+          <div className="ed-empty-canvas">Click the + button above to add your first row.</div>
+        )}
+
+        {blocks.map((block, idx) => (
+          <div key={block.id} className="ed-row-group">
+            <RowWrapper
+              block={block}
+              slug={meta.slug}
+              pillOpen={openPillId === block.id}
+              uploading={uploadingBlockId === block.id}
+              onTogglePill={(e) => {
+                e.stopPropagation();
+                setOpenInsertAt(null);
+                setOpenPillId((cur) => (cur === block.id ? null : block.id));
+              }}
+              onReorder={() => {
+                setOpenPillId(null);
+                setReorderOpen(true);
+              }}
+              onManageImages={() => {
+                setOpenPillId(null);
+                setManageBlockId(block.id);
+              }}
+              onDelete={() => deleteBlock(block.id)}
+              onUpload={(files) => handleBlockUpload(block, files)}
+              onChangeVideoMode={(mode) => {
+                updateBlock(block.id, (b) => (b.type === "video" ? { ...b, mode } : b));
+                setOpenPillId(null);
+              }}
+              onChangeText={(next) =>
+                updateBlock(block.id, (b) =>
+                  b.type === "text" ? { ...b, html: next.html, align: next.align } : b,
+                )
+              }
+            />
+
+            <InsertDivider
+              index={idx + 1}
+              alwaysVisible={false}
+              open={openInsertAt === idx + 1}
+              onToggle={(e) => {
+                e.stopPropagation();
+                setOpenPillId(null);
+                setOpenInsertAt((cur) => (cur === idx + 1 ? null : idx + 1));
+              }}
+              onSelect={(type) => insertBlock(idx + 1, type)}
+            />
+          </div>
+        ))}
+      </main>
+
+      {reorderOpen && (
+        <ReorderModal
+          slug={meta.slug}
+          blocks={blocks}
+          onCancel={() => setReorderOpen(false)}
+          onSave={(next) => {
+            commitBlocks(next);
+            setReorderOpen(false);
+          }}
+        />
+      )}
+
+      {manageBlock && (manageBlock.type === "grid" || manageBlock.type === "image") && (
+        <ManageImagesOverlay
+          slug={meta.slug}
+          assets={
+            manageBlock.type === "grid"
+              ? manageBlock.assets
+              : manageBlock.asset
+                ? [manageBlock.asset]
+                : []
+          }
+          single={manageBlock.type === "image"}
+          heroAssetId={meta.heroAssetId}
+          onUploadFiles={uploadImages}
+          onSetHero={(assetId) => {
+            saveMetaPatch({ heroAssetId: assetId });
+            setToast("Studio cover updated");
+          }}
+          onCancel={() => setManageBlockId(null)}
+          onDone={(nextAssets) => {
+            updateBlock(manageBlock.id, (b) => {
+              if (b.type === "grid") return { ...b, assets: nextAssets };
+              if (b.type === "image") return { ...b, asset: nextAssets[0] ?? null };
+              return b;
+            });
+            setManageBlockId(null);
+          }}
+        />
+      )}
+
+      {toast && (
+        <div className="toast" role="status">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------- Blue Insertion Divider + 4-Panel Popup ----------
+
+function InsertDivider({
+  index,
+  alwaysVisible,
+  open,
+  onToggle,
+  onSelect,
+}: {
+  index: number;
+  alwaysVisible: boolean;
+  open: boolean;
+  onToggle: (e: React.MouseEvent) => void;
+  onSelect: (type: ContentBlock["type"]) => void;
+}) {
+  return (
+    <div className={`ed-divider${alwaysVisible ? " is-always" : ""}${open ? " is-open" : ""}`}>
+      <div className="ed-divider-line" />
+      <button
+        type="button"
+        className="ed-plus-btn"
+        aria-label={`Insert content at position ${index + 1}`}
+        onClick={onToggle}
+      >
+        +
+      </button>
+
+      {open && (
+        <div
+          className="ed-4panel"
+          role="menu"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button type="button" className="ed-4panel-item" onClick={() => onSelect("image")}>
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6">
+              <rect x="3" y="4" width="18" height="16" rx="1" />
+              <circle cx="9" cy="10" r="1.5" fill="currentColor" stroke="none" />
+              <path d="M4 17l5-5 4 4 3-3 4 4" />
+            </svg>
+            <span>Image</span>
+          </button>
+          <button type="button" className="ed-4panel-item" onClick={() => onSelect("grid")}>
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6">
+              <rect x="3" y="4" width="8" height="7" />
+              <rect x="13" y="4" width="8" height="10" />
+              <rect x="3" y="13" width="8" height="7" />
+              <rect x="13" y="16" width="8" height="4" />
+            </svg>
+            <span>Photo Grid</span>
+          </button>
+          <button type="button" className="ed-4panel-item" onClick={() => onSelect("video")}>
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6">
+              <circle cx="12" cy="12" r="9" />
+              <polygon points="10,8.5 16,12 10,15.5" fill="currentColor" stroke="none" />
+            </svg>
+            <span>Video</span>
+          </button>
+          <button type="button" className="ed-4panel-item" onClick={() => onSelect("text")}>
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <path d="M5 6h14M12 6v13M9 19h6" />
+            </svg>
+            <span>Text</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------- Row Wrapper (Blue Pill Menu + Content / Empty Upload Module) ----------
+
+function RowWrapper({
+  block,
+  slug,
+  pillOpen,
+  uploading,
+  onTogglePill,
+  onReorder,
+  onManageImages,
+  onDelete,
+  onUpload,
+  onChangeVideoMode,
+  onChangeText,
+}: {
+  block: ContentBlock;
+  slug: string;
+  pillOpen: boolean;
+  uploading: boolean;
+  onTogglePill: (e: React.MouseEvent) => void;
+  onReorder: () => void;
+  onManageImages: () => void;
+  onDelete: () => void;
+  onUpload: (files: FileList | File[]) => void;
+  onChangeVideoMode: (mode: VideoMode) => void;
+  onChangeText: (next: { html: string; align: "left" | "center" | "right" }) => void;
+}) {
+  const replaceVideoRef = useRef<HTMLInputElement>(null);
+
+  const pillLabel =
+    block.type === "grid"
+      ? "Photo grid"
+      : block.type === "image"
+        ? "Image"
+        : block.type === "video"
+          ? "Video"
+          : "Text";
+
+  const isEmpty =
+    (block.type === "image" && !block.asset) ||
+    (block.type === "grid" && block.assets.length === 0) ||
+    (block.type === "video" && !block.asset);
+
+  return (
+    <section className={`ed-row${pillOpen ? " is-pill-open" : ""}${isEmpty ? " is-empty-row" : ""}`}>
+      {/* Top-Left Blue Pill */}
+      <div className="ed-pill-anchor" onClick={(e) => e.stopPropagation()}>
+        <button type="button" className="ed-row-pill" onClick={onTogglePill}>
+          <span>✎ {pillLabel}</span>
+          <span className="ed-caret">▾</span>
+        </button>
+
+        {pillOpen && (
+          <div className="ed-pill-menu" role="menu">
+            <button type="button" onClick={onReorder}>
+              Reorder Page Content
+            </button>
+            {(block.type === "grid" || block.type === "image") && (
+              <button type="button" onClick={onManageImages}>
+                Manage Images
+              </button>
+            )}
+            {block.type === "video" && block.asset && (
+              <>
+                <div className="ed-pill-sep" />
+                <button
+                  type="button"
+                  onClick={() => onChangeVideoMode("muted-loop")}
+                >
+                  {block.mode === "muted-loop" ? "✓ " : ""}Muted Loop
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeVideoMode("controls")}
+                >
+                  {block.mode === "controls" ? "✓ " : ""}Player Controls
+                </button>
+                <button
+                  type="button"
+                  onClick={() => replaceVideoRef.current?.click()}
+                >
+                  Replace Video
+                </button>
+              </>
+            )}
+            <div className="ed-pill-sep" />
+            <button type="button" className="danger" onClick={onDelete}>
+              {block.type === "grid" ? "Delete Grid" : "Delete Row"}
+            </button>
+          </div>
+        )}
+
+        {block.type === "video" && (
+          <input
+            ref={replaceVideoRef}
+            type="file"
+            accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.m4v"
+            hidden
+            onChange={(e) => {
+              if (e.target.files?.length) onUpload(e.target.files);
+              e.target.value = "";
+            }}
+          />
+        )}
+      </div>
+
+      {/* Block Body */}
+      {block.type === "image" &&
+        (block.asset ? (
+          <div className="ed-single-img">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={previewUrl(slug, block.asset)}
+              alt=""
+              width={block.asset.width}
+              height={block.asset.height}
+            />
+          </div>
+        ) : (
+          <EmptyUploadModule
+            prompt="Add a Photo:"
+            accept="image/*"
+            multiple={false}
+            uploading={uploading}
+            onFiles={onUpload}
+          />
+        ))}
+
+      {block.type === "grid" &&
+        (block.assets.length > 0 ? (
+          <JustifiedGrid slug={slug} assets={block.assets} />
+        ) : (
+          <EmptyUploadModule
+            prompt="Add Photos to create your grid:"
+            accept="image/*"
+            multiple
+            uploading={uploading}
+            onFiles={onUpload}
+          />
+        ))}
+
+      {block.type === "video" &&
+        (block.asset ? (
+          <VideoPlayer slug={slug} asset={block.asset} mode={block.mode} />
+        ) : (
+          <EmptyUploadModule
+            prompt="Add a Video:"
+            accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.m4v"
+            multiple={false}
+            uploading={uploading}
+            onFiles={onUpload}
+          />
+        ))}
+
+      {block.type === "text" && (
+        <TextBlockEditor html={block.html} align={block.align} onChange={onChangeText} />
+      )}
+    </section>
+  );
+}
+
+// ---------- Empty Upload Placeholder (ONLY single circular Upload Files button — NO Lightroom) ----------
+
+function EmptyUploadModule({
+  prompt,
+  accept,
+  multiple,
+  uploading,
+  onFiles,
+}: {
+  prompt: string;
+  accept: string;
+  multiple: boolean;
+  uploading: boolean;
+  onFiles: (files: FileList | File[]) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+
+  return (
+    <div
+      className={`ed-upload-box${dragging ? " is-drag" : ""}`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        if (e.dataTransfer.files?.length) onFiles(e.dataTransfer.files);
+      }}
+    >
+      <p className="ed-upload-prompt">{prompt}</p>
+      <input
+        ref={inputRef}
+        type="file"
+        accept={accept}
+        multiple={multiple}
+        hidden
+        onChange={(e) => {
+          if (e.target.files?.length) onFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      <button
+        type="button"
+        className="ed-upload-circle-wrap"
+        disabled={uploading}
+        onClick={() => inputRef.current?.click()}
+      >
+        <span className="ed-upload-circle" aria-hidden>
+          {uploading ? "…" : "↑"}
+        </span>
+        <span className="ed-upload-label">{uploading ? "Uploading…" : "Upload Files"}</span>
+      </button>
+    </div>
+  );
+}
