@@ -1,4 +1,4 @@
-# Oxide Studio — Self-Hosted Editorial Client Gallery
+# Exposé — Self-Hosted Editorial Client Gallery
 
 A self-hosted, home-run client photography gallery and visual block editor built with **Next.js (App Router, TypeScript)** and **100% local disk storage**—no cloud services, no SQLite, and no external database.
 
