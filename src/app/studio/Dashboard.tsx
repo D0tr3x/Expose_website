@@ -5,7 +5,20 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { GallerySummary, StudioStats } from "@/lib/types";
 import { formatBytes, formatShootDate, plural } from "@/lib/format";
-import { CheckIcon, ExternalLinkIcon, HeartIcon } from "@/components/Icons";
+import {
+  CheckIcon,
+  ExternalLinkIcon,
+  FolderIcon,
+  HardDriveIcon,
+  HeartIcon,
+  ImageIcon,
+  LinkIcon,
+  PlusIcon,
+} from "@/components/Icons";
+
+type StatId = "storage" | "galleries" | "photos" | "links" | "activity";
+const DEFAULT_STAT_ORDER: StatId[] = ["storage", "galleries", "photos", "links", "activity"];
+const STAT_ORDER_KEY = "oxide-studio-stat-order";
 
 type ModalState =
   | { kind: "new" }
@@ -35,12 +48,50 @@ export default function Dashboard({
   const router = useRouter();
   const [modal, setModal] = useState<ModalState>(null);
   const [toast, setToast] = useState("");
+  const [statOrder, setStatOrder] = useState<StatId[]>(DEFAULT_STAT_ORDER);
+  const [dragStat, setDragStat] = useState<StatId | null>(null);
+
+  // Restore saved stat card order
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STAT_ORDER_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as StatId[];
+      if (
+        Array.isArray(parsed) &&
+        parsed.length === DEFAULT_STAT_ORDER.length &&
+        DEFAULT_STAT_ORDER.every((id) => parsed.includes(id))
+      ) {
+        setStatOrder(parsed);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(""), 2200);
     return () => clearTimeout(t);
   }, [toast]);
+
+  function reorderStat(fromId: StatId, toId: StatId) {
+    if (fromId === toId) return;
+    setStatOrder((prev) => {
+      const next = [...prev];
+      const fromIdx = next.indexOf(fromId);
+      const toIdx = next.indexOf(toId);
+      if (fromIdx < 0 || toIdx < 0) return prev;
+      const [item] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, item);
+      try {
+        localStorage.setItem(STAT_ORDER_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -71,64 +122,139 @@ export default function Dashboard({
   const { disk } = stats;
   const usedPct = disk.totalBytes ? Math.min(100, (disk.usedBytes / disk.totalBytes) * 100) : 0;
 
+  function renderStatCard(id: StatId) {
+    if (id === "storage") {
+      return (
+        <>
+          <div className="stat-head">
+            <span className="stat-icon">
+              <HardDriveIcon size={15} />
+            </span>
+            <span className="stat-label">Storage Left</span>
+          </div>
+          <div className="stat-value">{formatBytes(disk.freeBytes)}</div>
+          <div className="meter" aria-hidden>
+            <span style={{ width: `${usedPct}%` }} />
+          </div>
+          <div className="stat-foot">
+            <span>
+              {formatBytes(disk.usedBytes)} used of {formatBytes(disk.totalBytes)}
+            </span>
+          </div>
+        </>
+      );
+    }
+    if (id === "galleries") {
+      return (
+        <>
+          <div className="stat-head">
+            <span className="stat-icon">
+              <FolderIcon size={15} />
+            </span>
+            <span className="stat-label">Galleries</span>
+          </div>
+          <div className="stat-value">{stats.totalGalleries}</div>
+          <div className="stat-foot">
+            <span className="stat-chip">
+              {disk.dataBytes > 0 ? `${formatBytes(disk.dataBytes)} on disk` : "Local storage"}
+            </span>
+          </div>
+        </>
+      );
+    }
+    if (id === "photos") {
+      return (
+        <>
+          <div className="stat-head">
+            <span className="stat-icon">
+              <ImageIcon size={15} />
+            </span>
+            <span className="stat-label">Photos</span>
+          </div>
+          <div className="stat-value">{stats.totalPhotos}</div>
+          <div className="stat-foot">
+            <span className="stat-chip">
+              {stats.totalVideos > 0 ? `+ ${plural(stats.totalVideos, "video")}` : "Full resolution"}
+            </span>
+          </div>
+        </>
+      );
+    }
+    if (id === "links") {
+      return (
+        <>
+          <div className="stat-head">
+            <span className="stat-icon">
+              <LinkIcon size={15} />
+            </span>
+            <span className="stat-label">Active Links</span>
+          </div>
+          <div className="stat-value">{stats.activeLinks}</div>
+          <div className="stat-foot">
+            <span className="stat-chip is-green">{stats.passwordProtectedLinks} protected</span>
+          </div>
+        </>
+      );
+    }
+    return (
+      <>
+        <div className="stat-head">
+          <span className="stat-icon">
+            <HeartIcon size={15} />
+          </span>
+          <span className="stat-label">Client Activity</span>
+        </div>
+        <div className="stat-value">{stats.totalLikes}</div>
+        <div className="stat-foot">
+          <span className="stat-chip">{plural(stats.totalComments, "comment")}</span>
+        </div>
+      </>
+    );
+  }
+
   return (
     <div className="container">
       <header className="studio-top">
         <Link href="/studio" className="wordmark">
-          Studio
+          Home
         </Link>
         <div className="studio-top-actions">
-          <button className="btn btn-solid" onClick={() => setModal({ kind: "new" })}>
-            + New Gallery
+          <button className="btn-primary" onClick={() => setModal({ kind: "new" })}>
+            <PlusIcon size={14} /> New Gallery
           </button>
-          <button className="btn btn-ghost" onClick={logout}>
+          <button className="btn-secondary" onClick={logout}>
             Log out
           </button>
         </div>
       </header>
 
-      <section className="stats" aria-label="Studio summary">
-        <div className="stat">
-          <div className="stat-label">Storage space left</div>
-          <div className="stat-value">{formatBytes(disk.freeBytes)}</div>
-          <div className="meter" aria-hidden>
-            <span style={{ width: `${usedPct}%` }} />
+      <section className="stats-grid" aria-label="Studio summary (drag cards to reorder)">
+        {statOrder.map((id) => (
+          <div
+            key={id}
+            className={`stat-card${id === "storage" ? " is-wide" : ""}${dragStat === id ? " is-dragging" : ""}`}
+            draggable
+            onDragStart={(e) => {
+              setDragStat(id);
+              e.dataTransfer.effectAllowed = "move";
+            }}
+            onDragOver={(e) => {
+              e.preventDefault();
+              if (dragStat && dragStat !== id) reorderStat(dragStat, id);
+            }}
+            onDragEnd={() => setDragStat(null)}
+            title="Drag to reorder"
+          >
+            {renderStatCard(id)}
           </div>
-          <div className="stat-note">
-            {formatBytes(disk.usedBytes)} used · {formatBytes(disk.freeBytes)} free of{" "}
-            {formatBytes(disk.totalBytes)}
-            {disk.dataBytes > 0 && <> · galleries {formatBytes(disk.dataBytes)}</>}
-          </div>
-        </div>
-        <div className="stat">
-          <div className="stat-label">Galleries</div>
-          <div className="stat-value">{stats.totalGalleries}</div>
-        </div>
-        <div className="stat">
-          <div className="stat-label">Photos</div>
-          <div className="stat-value">{stats.totalPhotos}</div>
-          {stats.totalVideos > 0 && <div className="stat-note">+ {plural(stats.totalVideos, "video")}</div>}
-        </div>
-        <div className="stat">
-          <div className="stat-label">Active links</div>
-          <div className="stat-value">{stats.activeLinks}</div>
-          <div className="stat-note">{stats.passwordProtectedLinks} password-protected</div>
-        </div>
-        <div className="stat">
-          <div className="stat-label">Client activity</div>
-          <div className="stat-value small">
-            {plural(stats.totalLikes, "like")}
-            <br />
-            {plural(stats.totalComments, "comment")}
-          </div>
-        </div>
+        ))}
       </section>
 
       {galleries.length === 0 ? (
         <div className="empty-state">
           <p>No galleries yet.</p>
-          <button className="btn" onClick={() => setModal({ kind: "new" })}>
-            + New Gallery
+          <button className="btn-primary" onClick={() => setModal({ kind: "new" })}>
+            <PlusIcon size={14} /> New Gallery
           </button>
         </div>
       ) : (
@@ -312,12 +438,12 @@ function NewGalleryModal({ onClose, onCreated }: { onClose: () => void; onCreate
           </label>
           <input id="ng-date" className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
-        <p className="error-text">{error}</p>
+        {error && <p className="error-text">{error}</p>}
         <div className="modal-actions">
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
+          <button type="button" className="btn-secondary" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="btn btn-solid" disabled={busy || !title.trim()}>
+          <button type="submit" className="btn-primary" disabled={busy || !title.trim()}>
             Create
           </button>
         </div>
@@ -377,23 +503,23 @@ function PasswordModal({
             onChange={(e) => setPassword(e.target.value)}
           />
         </div>
-        <p className="error-text">{error}</p>
+        {error && <p className="error-text">{error}</p>}
         <div className="modal-actions">
           {g.hasPassword && (
             <button
               type="button"
-              className="btn btn-ghost"
-              style={{ color: "var(--red)", marginRight: "auto" }}
+              className="link-btn danger"
+              style={{ marginRight: "auto" }}
               disabled={busy}
               onClick={() => save(null)}
             >
               Remove password
             </button>
           )}
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
+          <button type="button" className="btn-secondary" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="btn btn-solid" disabled={busy || password.length < 4}>
+          <button type="submit" className="btn-primary" disabled={busy || password.length < 4}>
             Save
           </button>
         </div>
@@ -424,12 +550,12 @@ function DeleteModal({ g, onClose, onDeleted }: { g: GallerySummary; onClose: ()
         “{g.title}” and all of its {plural(g.photoCount + g.videoCount, "file")} ({formatBytes(g.storageBytes)}), likes
         and comments will be permanently removed from disk. This cannot be undone.
       </p>
-      <p className="error-text">{error}</p>
+      {error && <p className="error-text">{error}</p>}
       <div className="modal-actions">
-        <button className="btn btn-ghost" onClick={onClose}>
+        <button className="btn-secondary" onClick={onClose}>
           Cancel
         </button>
-        <button className="btn btn-danger" onClick={confirm} disabled={busy}>
+        <button className="btn-danger-solid" onClick={confirm} disabled={busy}>
           Delete gallery
         </button>
       </div>
@@ -525,7 +651,11 @@ function FeedbackModal({ g, onClose }: { g: GallerySummary; onClose: () => void 
               <p className="fb-empty">No general notes yet.</p>
             ) : (
               data.galleryComments.map((c) => (
-                <div className="fb-comment" key={c.id} style={{ padding: "10px 0", borderTop: "1px solid var(--hairline)" }}>
+                <div
+                  className="fb-comment"
+                  key={c.id}
+                  style={{ padding: "10px 0", borderTop: "1px solid var(--hairline)" }}
+                >
                   {c.text}
                   <small>
                     {c.author ? `${c.author} · ` : ""}
@@ -538,7 +668,7 @@ function FeedbackModal({ g, onClose }: { g: GallerySummary; onClose: () => void 
         </>
       )}
       <div className="modal-actions">
-        <button className="btn" onClick={onClose}>
+        <button className="btn-secondary" onClick={onClose}>
           Close
         </button>
       </div>

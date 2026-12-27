@@ -195,7 +195,9 @@ export async function createGallery(input: { title: string; shootDate?: string }
 
 export async function updateMeta(
   slug: string,
-  patch: Partial<Pick<GalleryMeta, "title" | "shootDate" | "passwordHash" | "heroAssetId" | "disabled">>,
+  patch: Partial<
+    Pick<GalleryMeta, "title" | "titleSize" | "shootDate" | "passwordHash" | "heroAssetId" | "disabled">
+  >,
 ) {
   return withLock(slug, async () => {
     const meta = await readMeta(slug);

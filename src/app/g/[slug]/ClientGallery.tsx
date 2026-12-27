@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { ContentBlock, GalleryInteractions, MediaAsset } from "@/lib/types";
+import type { ContentBlock, GalleryInteractions, MediaAsset, TitleSize } from "@/lib/types";
 import { formatShootDate, plural } from "@/lib/format";
 import { sanitizeRichText } from "@/lib/sanitize";
 import JustifiedGrid, { previewUrl } from "@/components/JustifiedGrid";
@@ -12,12 +12,14 @@ import {
   ChevronRightIcon,
   CloseIcon,
   HeartIcon,
+  SendIcon,
 } from "@/components/Icons";
 import "./gallery.css";
 
 export default function ClientGallery({
   slug,
   title,
+  titleSize = "md",
   shootDate,
   isPreview,
   blocks,
@@ -25,6 +27,7 @@ export default function ClientGallery({
 }: {
   slug: string;
   title: string;
+  titleSize?: TitleSize;
   shootDate: string;
   isPreview: boolean;
   blocks: ContentBlock[];
@@ -38,9 +41,7 @@ export default function ClientGallery({
 
   // Lightbox state
   const [lightboxId, setLightboxId] = useState<string | null>(null);
-  const [commentOpen, setCommentOpen] = useState(false);
   const [photoCommentText, setPhotoCommentText] = useState("");
-  const [photoCommentAuthor, setPhotoCommentAuthor] = useState("");
   const [photoCommentBusy, setPhotoCommentBusy] = useState(false);
 
   // Bottom gallery feedback state
@@ -49,7 +50,7 @@ export default function ClientGallery({
   const [feedbackBusy, setFeedbackBusy] = useState(false);
   const [feedbackSent, setFeedbackSent] = useState(false);
 
-  // Ordered flat list of all photo assets (for counts, liked view, lightbox nav)
+  // Ordered flat list of all photo assets
   const allPhotos = useMemo(() => {
     const out: MediaAsset[] = [];
     for (const b of blocks) {
@@ -73,10 +74,29 @@ export default function ClientGallery({
   const lightboxIdx = lightboxId ? lightboxList.findIndex((a) => a.id === lightboxId) : -1;
   const lightboxAsset = lightboxIdx >= 0 ? lightboxList[lightboxIdx] : null;
 
+  // Preload previous & next lightbox images for buttery smooth zero-flash navigation
+  useEffect(() => {
+    if (lightboxIdx < 0) return;
+    const neighbors = [lightboxList[lightboxIdx - 1], lightboxList[lightboxIdx + 1]].filter(Boolean);
+    for (const n of neighbors) {
+      const img = new window.Image();
+      img.src = previewUrl(slug, n);
+    }
+  }, [lightboxIdx, lightboxList, slug]);
+
+  // Lock body scroll when lightbox is open
+  useEffect(() => {
+    if (!lightboxAsset) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [lightboxAsset]);
+
   const toggleLike = useCallback(
     async (assetId: string, e?: React.MouseEvent) => {
       e?.stopPropagation();
-      // Optimistic toggle + pop animation
       setInteractions((prev) => {
         const next = { ...prev.likes };
         if (next[assetId]) delete next[assetId];
@@ -97,7 +117,7 @@ export default function ClientGallery({
           setInteractions((prev) => ({ ...prev, likes: data.likes }));
         }
       } catch {
-        // Keep UI responsive; next reload will reconcile
+        // Keep UI responsive
       }
     },
     [slug],
@@ -118,7 +138,6 @@ export default function ClientGallery({
       toggleSelect(asset.id);
     } else {
       setLightboxId(asset.id);
-      setCommentOpen(false);
     }
   }
 
@@ -135,10 +154,8 @@ export default function ClientGallery({
         setLightboxId(null);
       } else if (e.key === "ArrowRight" && lightboxIdx < lightboxList.length - 1) {
         setLightboxId(lightboxList[lightboxIdx + 1].id);
-        setCommentOpen(false);
       } else if (e.key === "ArrowLeft" && lightboxIdx > 0) {
         setLightboxId(lightboxList[lightboxIdx - 1].id);
-        setCommentOpen(false);
       }
     }
     window.addEventListener("keydown", onKey);
@@ -155,7 +172,7 @@ export default function ClientGallery({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           assetId: lightboxAsset.id,
-          author: photoCommentAuthor.trim() || undefined,
+          author: feedbackAuthor.trim() || undefined,
           text: photoCommentText.trim(),
         }),
       });
@@ -206,36 +223,45 @@ export default function ClientGallery({
 
     return (
       <>
-        <div className={`cg-vignette${isLiked || isSelected || selectMode ? " is-active" : ""}`} />
+        <div
+          className={`cg-vignette${
+            (!selectMode && isLiked) || isSelected ? " is-active" : ""
+          }`}
+        />
 
-        {/* Top-left Select Indicator (standard flat green dot + crisp white tick) */}
-        {(selectMode || isSelected) && (
+        {/* In Select mode: NO empty circle outline, NO heart — ONLY green dot + tick once selected */}
+        {isSelected && (
           <button
             type="button"
-            className={`cg-select-dot${isSelected ? " is-selected" : ""}`}
+            className="cg-select-dot is-selected"
             onClick={(e) => toggleSelect(asset.id, e)}
-            aria-label={isSelected ? "Deselect photo" : "Select photo"}
-            aria-pressed={isSelected}
+            aria-label="Deselect photo"
+            aria-pressed="true"
           >
-            {isSelected && <CheckIcon size={13} />}
+            <CheckIcon size={13} />
           </button>
         )}
 
-        {/* Top-right Heart (stays visible once liked) */}
-        <button
-          type="button"
-          className={`cg-heart${isLiked ? " is-liked" : ""}${isPop ? " is-pop" : ""}`}
-          onClick={(e) => toggleLike(asset.id, e)}
-          aria-label={isLiked ? "Unlike photo" : "Like photo"}
-          aria-pressed={isLiked}
-        >
-          <HeartIcon size={18} filled={isLiked} />
-        </button>
+        {/* Top-right Heart (hidden during Select mode; stays visible once liked otherwise) */}
+        {!selectMode && (
+          <button
+            type="button"
+            className={`cg-heart${isLiked ? " is-liked" : ""}${isPop ? " is-pop" : ""}`}
+            onClick={(e) => toggleLike(asset.id, e)}
+            aria-label={isLiked ? "Unlike photo" : "Like photo"}
+            aria-pressed={isLiked}
+          >
+            <HeartIcon size={18} filled={isLiked} />
+          </button>
+        )}
       </>
     );
   }
 
   const showFloatingBar = selectMode || selected.size > 0;
+  const activePhotoComments = lightboxAsset
+    ? (interactions.photoComments[lightboxAsset.id] ?? [])
+    : [];
 
   return (
     <div className="cg-page">
@@ -269,9 +295,9 @@ export default function ClientGallery({
         </div>
       )}
 
-      {/* Non-Fixed Scrolling Header (oxidestudio.cc airy editorial spirit) */}
+      {/* Non-Fixed Scrolling Header */}
       <header className="container cg-header">
-        <h1 className="cg-title">{title}</h1>
+        <h1 className={`cg-title is-${titleSize}`}>{title}</h1>
         <div className="cg-meta">
           <span>{formatShootDate(shootDate)}</span>
           <span className="cg-sep">·</span>
@@ -378,13 +404,15 @@ export default function ClientGallery({
           </div>
         )}
 
-        {/* Bottom Gallery Feedback Box (NOT a footer — no copyright, no links) */}
-        <section className="cg-feedback" aria-label="Gallery notes">
+        {/* Bottom Gallery Feedback Card (NOT a footer — follows reference style language) */}
+        <section className="cg-feedback-card" aria-label="Gallery notes">
+          <h2 className="cg-feedback-heading">Gallery Notes</h2>
+          <p className="cg-feedback-sub">Leave general notes or request edits for this gallery.</p>
           <form onSubmit={submitGalleryFeedback}>
             <textarea
               className="cg-feedback-textarea"
               rows={3}
-              placeholder="Leave general notes or request changes for this gallery..."
+              placeholder="Write a note..."
               value={feedbackText}
               onChange={(e) => setFeedbackText(e.target.value)}
             />
@@ -398,10 +426,10 @@ export default function ClientGallery({
               />
               <button
                 type="submit"
-                className="btn"
+                className="btn-primary"
                 disabled={feedbackBusy || !feedbackText.trim()}
               >
-                {feedbackBusy ? "Sending…" : "Send"}
+                {feedbackBusy ? "Sending…" : "Send Note"}
               </button>
             </div>
             {feedbackSent && <p className="cg-feedback-ok">Note sent.</p>}
@@ -423,7 +451,7 @@ export default function ClientGallery({
         </section>
       </main>
 
-      {/* Translucent White Lightbox (NO filename or caption text) */}
+      {/* Smooth Translucent White Lightbox (NO filename or caption text) */}
       {lightboxAsset && (
         <div
           className="cg-lb"
@@ -444,10 +472,7 @@ export default function ClientGallery({
             <button
               type="button"
               className="cg-lb-nav cg-lb-prev"
-              onClick={() => {
-                setLightboxId(lightboxList[lightboxIdx - 1].id);
-                setCommentOpen(false);
-              }}
+              onClick={() => setLightboxId(lightboxList[lightboxIdx - 1].id)}
               aria-label="Previous photo"
             >
               <ChevronLeftIcon size={20} />
@@ -458,20 +483,19 @@ export default function ClientGallery({
             <button
               type="button"
               className="cg-lb-nav cg-lb-next"
-              onClick={() => {
-                setLightboxId(lightboxList[lightboxIdx + 1].id);
-                setCommentOpen(false);
-              }}
+              onClick={() => setLightboxId(lightboxList[lightboxIdx + 1].id)}
               aria-label="Next photo"
             >
               <ChevronRightIcon size={20} />
             </button>
           )}
 
-          <div className="cg-lb-stage" onClick={(e) => e.target === e.currentTarget && setLightboxId(null)}>
+          <div
+            className="cg-lb-stage"
+            onClick={(e) => e.target === e.currentTarget && setLightboxId(null)}
+          >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              key={lightboxAsset.id}
               src={previewUrl(slug, lightboxAsset)}
               alt=""
               className="cg-lb-img"
@@ -479,77 +503,60 @@ export default function ClientGallery({
             />
           </div>
 
-          {/* Minimal Lightbox Actions: Like, Select, Comment */}
-          <div className="cg-lb-bar">
-            <button
-              type="button"
-              className={`cg-lb-action${interactions.likes[lightboxAsset.id] ? " is-liked" : ""}`}
-              onClick={() => toggleLike(lightboxAsset.id)}
-            >
-              <HeartIcon size={13} filled={!!interactions.likes[lightboxAsset.id]} />
-              <span>{interactions.likes[lightboxAsset.id] ? "Liked" : "Like"}</span>
-            </button>
-            <button
-              type="button"
-              className={`cg-lb-action${selected.has(lightboxAsset.id) ? " is-selected" : ""}`}
-              onClick={() => toggleSelect(lightboxAsset.id)}
-            >
-              {selected.has(lightboxAsset.id) && <CheckIcon size={13} />}
-              <span>{selected.has(lightboxAsset.id) ? "Selected" : "Select"}</span>
-            </button>
-            <button
-              type="button"
-              className={`cg-lb-action${commentOpen ? " is-active" : ""}`}
-              onClick={() => setCommentOpen((v) => !v)}
-            >
-              Comment
-              {(interactions.photoComments[lightboxAsset.id]?.length ?? 0) > 0 &&
-                ` (${interactions.photoComments[lightboxAsset.id].length})`}
-            </button>
-          </div>
-
-          {commentOpen && (
-            <div className="cg-lb-comments" onClick={(e) => e.stopPropagation()}>
-              <div className="cg-lb-comments-list">
-                {(interactions.photoComments[lightboxAsset.id] ?? []).length === 0 ? (
-                  <p className="cg-lb-comments-empty">Leave a note on this photo.</p>
-                ) : (
-                  (interactions.photoComments[lightboxAsset.id] ?? []).map((c) => (
-                    <div className="cg-lb-comment" key={c.id}>
-                      <p>{c.text}</p>
-                      <small>
-                        {c.author ? `${c.author} · ` : ""}
-                        {new Date(c.createdAt).toLocaleString()}
-                      </small>
-                    </div>
-                  ))
-                )}
+          {/* Floating Bottom Dock: existing notes above + single shadowed white pill with Like, Select & inline comment */}
+          <div className="cg-lb-dock" onClick={(e) => e.stopPropagation()}>
+            {activePhotoComments.length > 0 && (
+              <div className="cg-lb-notes-float">
+                {activePhotoComments.map((c) => (
+                  <div className="cg-lb-note" key={c.id}>
+                    <span>{c.text}</span>
+                    {c.author && <small>{c.author}</small>}
+                  </div>
+                ))}
               </div>
-              <form className="cg-lb-comment-form" onSubmit={submitPhotoComment}>
-                <input
-                  type="text"
-                  className="cg-lb-input"
-                  placeholder="Name (optional)"
-                  value={photoCommentAuthor}
-                  onChange={(e) => setPhotoCommentAuthor(e.target.value)}
-                />
-                <textarea
-                  className="cg-lb-textarea"
-                  rows={2}
-                  placeholder="Write a note on this photo..."
-                  value={photoCommentText}
-                  onChange={(e) => setPhotoCommentText(e.target.value)}
-                />
-                <button
-                  type="submit"
-                  className="btn btn-solid"
-                  disabled={photoCommentBusy || !photoCommentText.trim()}
-                >
-                  {photoCommentBusy ? "Sending…" : "Send"}
-                </button>
-              </form>
-            </div>
-          )}
+            )}
+
+            <form className="cg-lb-bar" onSubmit={submitPhotoComment}>
+              <button
+                type="button"
+                className={`cg-lb-action${interactions.likes[lightboxAsset.id] ? " is-liked" : ""}`}
+                onClick={() => toggleLike(lightboxAsset.id)}
+                aria-label={interactions.likes[lightboxAsset.id] ? "Unlike photo" : "Like photo"}
+              >
+                <HeartIcon size={15} filled={!!interactions.likes[lightboxAsset.id]} />
+                <span>{interactions.likes[lightboxAsset.id] ? "Liked" : "Like"}</span>
+              </button>
+
+              <button
+                type="button"
+                className={`cg-lb-action${selected.has(lightboxAsset.id) ? " is-selected" : ""}`}
+                onClick={() => toggleSelect(lightboxAsset.id)}
+                aria-label={selected.has(lightboxAsset.id) ? "Deselect photo" : "Select photo"}
+              >
+                {selected.has(lightboxAsset.id) && <CheckIcon size={14} />}
+                <span>{selected.has(lightboxAsset.id) ? "Selected" : "Select"}</span>
+              </button>
+
+              <span className="cg-lb-sep" aria-hidden="true" />
+
+              <input
+                type="text"
+                className="cg-lb-inline-input"
+                placeholder="Add a comment on this photo..."
+                value={photoCommentText}
+                onChange={(e) => setPhotoCommentText(e.target.value)}
+                aria-label="Comment on this photo"
+              />
+              <button
+                type="submit"
+                className="cg-lb-send"
+                disabled={photoCommentBusy || !photoCommentText.trim()}
+                aria-label="Send comment"
+              >
+                <SendIcon size={14} />
+              </button>
+            </form>
+          </div>
         </div>
       )}
     </div>

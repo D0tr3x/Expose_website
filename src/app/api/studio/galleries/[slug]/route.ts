@@ -30,6 +30,7 @@ export const PATCH = studioRoute(async (req: Request, { params }: Ctx) => {
   const { slug } = await params;
   const body = await readBody<{
     title: string;
+    titleSize: "sm" | "md" | "lg";
     shootDate: string;
     password: string | null;
     heroAssetId: string | null;
@@ -41,6 +42,9 @@ export const PATCH = studioRoute(async (req: Request, { params }: Ctx) => {
     const t = body.title.trim();
     if (!t) return jsonError("Title cannot be empty");
     patch.title = t.slice(0, 200);
+  }
+  if (body.titleSize === "sm" || body.titleSize === "md" || body.titleSize === "lg") {
+    patch.titleSize = body.titleSize;
   }
   if (typeof body.shootDate === "string") {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(body.shootDate)) return jsonError("Invalid date");

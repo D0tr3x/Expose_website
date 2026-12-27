@@ -22,9 +22,12 @@ export type ContentBlock =
   | { id: string; type: "video"; asset: MediaAsset | null; mode: VideoMode }
   | { id: string; type: "text"; html: string; align?: "left" | "center" | "right" };
 
+export type TitleSize = "sm" | "md" | "lg";
+
 export interface GalleryMeta {
   slug: string;
   title: string;
+  titleSize?: TitleSize;
   shootDate: string; // YYYY-MM-DD
   passwordHash: string | null;
   heroAssetId: string | null;

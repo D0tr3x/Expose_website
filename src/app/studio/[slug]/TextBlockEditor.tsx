@@ -15,16 +15,19 @@ export default function TextBlockEditor({
   align?: "left" | "center" | "right";
   onChange: (next: { html: string; align: "left" | "center" | "right" }) => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const editableRef = useRef<HTMLDivElement>(null);
+  const savedRangeRef = useRef<Range | null>(null);
+  const lastHtml = useRef(html);
+
   const [focused, setFocused] = useState(false);
   const [blockTag, setBlockTag] = useState("p");
   const [fontSize, setFontSize] = useState("16");
   const [color, setColor] = useState("#111111");
-  const lastHtml = useRef(html);
 
-  // Sync external updates (e.g. Undo/Redo) into contentEditable without resetting caret during typing
+  // Sync external updates (e.g. Undo/Redo) without resetting caret while typing
   useEffect(() => {
-    const el = ref.current;
+    const el = editableRef.current;
     if (!el) return;
     if (html !== lastHtml.current) {
       el.innerHTML = html;
@@ -32,17 +35,72 @@ export default function TextBlockEditor({
     }
   }, [html]);
 
-  // Initial mount populate
   useEffect(() => {
-    if (ref.current) {
-      ref.current.innerHTML = html;
+    if (editableRef.current) {
+      editableRef.current.innerHTML = html;
       lastHtml.current = html;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Track selection inside this editable so <select> and <input type="color"> can restore it
+  useEffect(() => {
+    function onSelChange() {
+      const el = editableRef.current;
+      const sel = window.getSelection();
+      if (!el || !sel || sel.rangeCount === 0) return;
+      const range = sel.getRangeAt(0);
+      if (el.contains(range.commonAncestorContainer)) {
+        savedRangeRef.current = range.cloneRange();
+      }
+    }
+    document.addEventListener("selectionchange", onSelChange);
+    return () => document.removeEventListener("selectionchange", onSelChange);
+  }, []);
+
+  // Close toolbar when clicking completely outside this text block
+  useEffect(() => {
+    if (!focused) return;
+    function onDocDown(e: MouseEvent) {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setFocused(false);
+      }
+    }
+    document.addEventListener("mousedown", onDocDown);
+    return () => document.removeEventListener("mousedown", onDocDown);
+  }, [focused]);
+
+  function restoreSelection(selectAllIfCollapsed = false) {
+    const el = editableRef.current;
+    if (!el) return;
+    el.focus();
+    const sel = window.getSelection();
+    if (!sel) return;
+
+    if (savedRangeRef.current && el.contains(savedRangeRef.current.commonAncestorContainer)) {
+      sel.removeAllRanges();
+      sel.addRange(savedRangeRef.current);
+      if (selectAllIfCollapsed && sel.isCollapsed && el.textContent?.trim()) {
+        const all = document.createRange();
+        all.selectNodeContents(el);
+        sel.removeAllRanges();
+        sel.addRange(all);
+        savedRangeRef.current = all.cloneRange();
+      }
+      return;
+    }
+
+    // Fallback: select all text in the block so formatting still visibly applies
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    if (!selectAllIfCollapsed) range.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    savedRangeRef.current = range.cloneRange();
+  }
+
   function emit(nextAlign = align) {
-    const el = ref.current;
+    const el = editableRef.current;
     if (!el) return;
     const raw = el.innerHTML;
     const isEmpty = !el.textContent?.trim() && !raw.includes("<br");
@@ -51,39 +109,39 @@ export default function TextBlockEditor({
     onChange({ html: clean, align: nextAlign });
   }
 
-  function exec(cmd: string, value?: string) {
-    ref.current?.focus();
+  function exec(cmd: string, value?: string, selectAllIfCollapsed = false) {
+    restoreSelection(selectAllIfCollapsed);
+    document.execCommand("styleWithCSS", false, "true");
     document.execCommand(cmd, false, value);
     emit();
   }
 
   function applyBlock(tag: string) {
     setBlockTag(tag);
-    ref.current?.focus();
+    restoreSelection(false);
     document.execCommand("formatBlock", false, `<${tag}>`);
     emit();
   }
 
   function applyFontSize(px: string) {
     setFontSize(px);
-    ref.current?.focus();
-    // Use execCommand fontSize with a sentinel then replace <font size="7"> with inline style
+    restoreSelection(true);
+    const el = editableRef.current;
+    if (!el) return;
+    document.execCommand("styleWithCSS", false, "false");
     document.execCommand("fontSize", false, "7");
-    const el = ref.current;
-    if (el) {
-      el.querySelectorAll('font[size="7"]').forEach((node) => {
-        const span = document.createElement("span");
-        span.style.fontSize = `${px}px`;
-        span.innerHTML = node.innerHTML;
-        node.replaceWith(span);
-      });
-    }
+    el.querySelectorAll('font[size="7"]').forEach((node) => {
+      const span = document.createElement("span");
+      span.style.fontSize = `${px}px`;
+      span.innerHTML = node.innerHTML;
+      node.replaceWith(span);
+    });
     emit();
   }
 
   function applyColor(hex: string) {
     setColor(hex);
-    exec("foreColor", hex);
+    exec("foreColor", hex, true);
   }
 
   function applyAlign(next: "left" | "center" | "right") {
@@ -91,9 +149,16 @@ export default function TextBlockEditor({
   }
 
   function clearFormatting() {
-    ref.current?.focus();
+    restoreSelection(true);
     document.execCommand("removeFormat", false);
     document.execCommand("formatBlock", false, "<p>");
+    const el = editableRef.current;
+    if (el) {
+      el.querySelectorAll("span[style], font").forEach((node) => {
+        const text = document.createTextNode(node.textContent || "");
+        node.replaceWith(text);
+      });
+    }
     setBlockTag("p");
     setFontSize("16");
     setColor("#111111");
@@ -104,14 +169,9 @@ export default function TextBlockEditor({
 
   return (
     <div
+      ref={wrapRef}
       className={`ed-text-wrap${focused ? " is-focused" : ""}${isEmpty ? " is-empty" : ""}`}
-      onFocus={() => setFocused(true)}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-          setFocused(false);
-          emit();
-        }
-      }}
+      onFocusCapture={() => setFocused(true)}
     >
       {focused && (
         <div
@@ -119,8 +179,8 @@ export default function TextBlockEditor({
           role="toolbar"
           aria-label="Text formatting"
           onMouseDown={(e) => {
-            // Keep selection inside contentEditable when clicking toolbar buttons
-            if ((e.target as HTMLElement).tagName !== "SELECT" && (e.target as HTMLElement).tagName !== "INPUT") {
+            const tag = (e.target as HTMLElement).tagName;
+            if (tag !== "SELECT" && tag !== "OPTION" && tag !== "INPUT") {
               e.preventDefault();
             }
           }}
@@ -145,20 +205,20 @@ export default function TextBlockEditor({
           >
             {FONT_SIZES.map((s) => (
               <option key={s} value={String(s)}>
-                {s}
+                {s}px
               </option>
             ))}
           </select>
 
           <span className="ed-tb-sep" />
 
-          <button type="button" className="ed-tb-btn" onClick={() => exec("bold")} title="Bold">
+          <button type="button" className="ed-tb-btn" onClick={() => exec("bold", undefined, true)} title="Bold">
             <strong>B</strong>
           </button>
-          <button type="button" className="ed-tb-btn" onClick={() => exec("italic")} title="Italic">
+          <button type="button" className="ed-tb-btn" onClick={() => exec("italic", undefined, true)} title="Italic">
             <em>I</em>
           </button>
-          <button type="button" className="ed-tb-btn" onClick={() => exec("underline")} title="Underline">
+          <button type="button" className="ed-tb-btn" onClick={() => exec("underline", undefined, true)} title="Underline">
             <u>U</u>
           </button>
 
@@ -211,7 +271,7 @@ export default function TextBlockEditor({
       )}
 
       <div
-        ref={ref}
+        ref={editableRef}
         className="ed-text-editable"
         contentEditable
         suppressContentEditableWarning

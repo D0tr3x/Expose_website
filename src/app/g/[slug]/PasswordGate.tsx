@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { LockIcon } from "@/components/Icons";
 
 export default function PasswordGate({ slug, title }: { slug: string; title: string }) {
   const router = useRouter();
@@ -30,23 +31,45 @@ export default function PasswordGate({ slug, title }: { slug: string; title: str
 
   return (
     <main className="login-wrap">
-      <form className="login" onSubmit={submit}>
-        <h1>{title}</h1>
-        <input
-          className="input"
-          type="password"
-          placeholder="Gallery password"
-          autoFocus
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          aria-label="Gallery password"
-        />
-        <button className="btn btn-solid" type="submit" disabled={busy || !password}>
-          {busy ? "Entering…" : "Enter"}
+      <form className="auth-card" onSubmit={submit}>
+        <div className="auth-halo" aria-hidden="true">
+          <div className="auth-halo-inner">
+            <LockIcon size={20} />
+          </div>
+        </div>
+        <h1 className="auth-title">{title}</h1>
+        <p className="auth-sub">Enter the gallery password to view photos.</p>
+        <div className="auth-divider" />
+
+        <div className="auth-field">
+          <label className="auth-label" htmlFor="gallery-pw">
+            Gallery Password
+          </label>
+          <div className="auth-input-wrap">
+            <span className="auth-input-icon" aria-hidden="true">
+              <LockIcon size={15} />
+            </span>
+            <input
+              id="gallery-pw"
+              className="auth-input"
+              type="password"
+              placeholder="Enter password"
+              autoFocus
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <button className="btn-primary auth-submit" type="submit" disabled={busy || !password}>
+          {busy ? "Entering…" : "Open Gallery"}
         </button>
-        <p className="error-text" role="alert">
-          {error}
-        </p>
+
+        {error && (
+          <p className="error-text" role="alert">
+            {error}
+          </p>
+        )}
       </form>
     </main>
   );

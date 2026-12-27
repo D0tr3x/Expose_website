@@ -61,6 +61,7 @@ export default async function GalleryPage({ params, searchParams }: Props) {
     <ClientGallery
       slug={meta.slug}
       title={meta.title}
+      titleSize={meta.titleSize ?? "md"}
       shootDate={meta.shootDate}
       isPreview={isPreview}
       blocks={stripCaptions(rawBlocks)}

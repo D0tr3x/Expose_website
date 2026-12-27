@@ -2,18 +2,22 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import type { ContentBlock, MediaAsset, VideoMode } from "@/lib/types";
+import type { ContentBlock, MediaAsset, TitleSize, VideoMode } from "@/lib/types";
 import JustifiedGrid, { previewUrl } from "@/components/JustifiedGrid";
 import VideoPlayer from "@/components/VideoPlayer";
 import {
   ArrowLeftIcon,
   CheckIcon,
   ChevronDownIcon,
+  GridIcon,
+  ImageIcon,
   PencilIcon,
   PlusIcon,
   RedoIcon,
+  TypeIcon,
   UndoIcon,
   UploadIcon,
+  VideoIcon,
 } from "@/components/Icons";
 import TextBlockEditor from "./TextBlockEditor";
 import ReorderModal from "./ReorderModal";
@@ -23,6 +27,7 @@ import "./editor.css";
 interface EditorMeta {
   slug: string;
   title: string;
+  titleSize?: TitleSize;
   shootDate: string;
   heroAssetId: string | null;
   publishedAt: string | null;
@@ -138,7 +143,9 @@ export default function GalleryEditor({
     };
   }, [blocks, meta.slug]);
 
-  async function saveMetaPatch(patch: Partial<Pick<EditorMeta, "title" | "shootDate" | "heroAssetId">>) {
+  async function saveMetaPatch(
+    patch: Partial<Pick<EditorMeta, "title" | "titleSize" | "shootDate" | "heroAssetId">>,
+  ) {
     try {
       const res = await fetch(`/api/studio/galleries/${meta.slug}`, {
         method: "PATCH",
@@ -265,72 +272,90 @@ export default function GalleryEditor({
         if (openPillId !== null) setOpenPillId(null);
       }}
     >
-      {/* Slim Full-Width Top Editor Bar */}
+      {/* Slim Top Editor Bar (constrained to 1800px max-width) */}
       <header className="ed-topbar">
-        <div className="ed-topbar-left">
-          <Link href="/studio" className="ed-back">
-            <ArrowLeftIcon size={13} /> Studio
-          </Link>
-          <input
-            className="ed-title-input"
-            value={meta.title}
-            onChange={(e) => setMeta((m) => ({ ...m, title: e.target.value }))}
-            onBlur={() => meta.title.trim() && saveMetaPatch({ title: meta.title.trim() })}
-            aria-label="Gallery title"
-          />
-          <input
-            className="ed-date-input"
-            type="date"
-            value={meta.shootDate}
-            onChange={(e) => {
-              const v = e.target.value;
-              setMeta((m) => ({ ...m, shootDate: v }));
-              if (/^\d{4}-\d{2}-\d{2}$/.test(v)) saveMetaPatch({ shootDate: v });
-            }}
-            aria-label="Shoot date"
-          />
-          <span className={`ed-status-badge ${statusLabel === "Live" ? "is-live" : ""}`}>
-            {statusLabel}
-          </span>
-          {saveState === "saving" && <span className="ed-save-hint">Saving…</span>}
-          {saveState === "error" && <span className="ed-save-hint is-err">Save failed</span>}
-        </div>
+        <div className="container ed-topbar-inner">
+          <div className="ed-topbar-left">
+            <Link href="/studio" className="ed-back">
+              <ArrowLeftIcon size={13} /> Home
+            </Link>
+            <input
+              className="ed-title-input"
+              value={meta.title}
+              onChange={(e) => setMeta((m) => ({ ...m, title: e.target.value }))}
+              onBlur={() => meta.title.trim() && saveMetaPatch({ title: meta.title.trim() })}
+              aria-label="Gallery title"
+            />
+            <div className="ed-size-seg" role="group" aria-label="Client title size">
+              {(["sm", "md", "lg"] as const).map((sz) => (
+                <button
+                  key={sz}
+                  type="button"
+                  className={`ed-size-btn${(meta.titleSize ?? "md") === sz ? " is-active" : ""}`}
+                  onClick={() => {
+                    setMeta((m) => ({ ...m, titleSize: sz }));
+                    saveMetaPatch({ titleSize: sz });
+                  }}
+                  title={`Client title size: ${sz.toUpperCase()}`}
+                >
+                  {sz.toUpperCase()}
+                </button>
+              ))}
+            </div>
+            <input
+              className="ed-date-input"
+              type="date"
+              value={meta.shootDate}
+              onChange={(e) => {
+                const v = e.target.value;
+                setMeta((m) => ({ ...m, shootDate: v }));
+                if (/^\d{4}-\d{2}-\d{2}$/.test(v)) saveMetaPatch({ shootDate: v });
+              }}
+              aria-label="Shoot date"
+            />
+            <span className={`ed-status-badge ${statusLabel === "Live" ? "is-live" : ""}`}>
+              {statusLabel}
+            </span>
+            {saveState === "saving" && <span className="ed-save-hint">Saving…</span>}
+            {saveState === "error" && <span className="ed-save-hint is-err">Save failed</span>}
+          </div>
 
-        <div className="ed-topbar-right">
-          <button
-            type="button"
-            className="ed-top-btn"
-            disabled={histIdx === 0}
-            onClick={undo}
-            title="Undo (Ctrl+Z)"
-          >
-            <UndoIcon size={13} /> Undo
-          </button>
-          <button
-            type="button"
-            className="ed-top-btn"
-            disabled={histIdx >= history.length - 1}
-            onClick={redo}
-            title="Redo (Ctrl+Y)"
-          >
-            <RedoIcon size={13} /> Redo
-          </button>
-          <a
-            className="ed-top-btn"
-            href={`/g/${meta.slug}?preview=1`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Preview
-          </a>
-          <button
-            type="button"
-            className="ed-publish-btn"
-            disabled={publishing}
-            onClick={publishLive}
-          >
-            {publishing ? "Updating…" : "Update Live Site"}
-          </button>
+          <div className="ed-topbar-right">
+            <button
+              type="button"
+              className="ed-top-btn"
+              disabled={histIdx === 0}
+              onClick={undo}
+              title="Undo (Ctrl+Z)"
+            >
+              <UndoIcon size={13} /> Undo
+            </button>
+            <button
+              type="button"
+              className="ed-top-btn"
+              disabled={histIdx >= history.length - 1}
+              onClick={redo}
+              title="Redo (Ctrl+Y)"
+            >
+              <RedoIcon size={13} /> Redo
+            </button>
+            <a
+              className="ed-top-btn"
+              href={`/g/${meta.slug}?preview=1`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Preview
+            </a>
+            <button
+              type="button"
+              className="ed-publish-btn"
+              disabled={publishing}
+              onClick={publishLive}
+            >
+              {publishing ? "Updating…" : "Update Live Site"}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -483,35 +508,41 @@ function InsertDivider({
           role="menu"
           onClick={(e) => e.stopPropagation()}
         >
-          <button type="button" className="ed-4panel-item" onClick={() => onSelect("image")}>
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6">
-              <rect x="3" y="4" width="18" height="16" rx="1" />
-              <circle cx="9" cy="10" r="1.5" fill="currentColor" stroke="none" />
-              <path d="M4 17l5-5 4 4 3-3 4 4" />
-            </svg>
-            <span>Image</span>
+          <button
+            type="button"
+            className="ed-4panel-item"
+            onClick={() => onSelect("image")}
+            title="Image"
+            aria-label="Add Image"
+          >
+            <ImageIcon size={22} />
           </button>
-          <button type="button" className="ed-4panel-item" onClick={() => onSelect("grid")}>
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6">
-              <rect x="3" y="4" width="8" height="7" />
-              <rect x="13" y="4" width="8" height="10" />
-              <rect x="3" y="13" width="8" height="7" />
-              <rect x="13" y="16" width="8" height="4" />
-            </svg>
-            <span>Photo Grid</span>
+          <button
+            type="button"
+            className="ed-4panel-item"
+            onClick={() => onSelect("grid")}
+            title="Photo Grid"
+            aria-label="Add Photo Grid"
+          >
+            <GridIcon size={21} />
           </button>
-          <button type="button" className="ed-4panel-item" onClick={() => onSelect("video")}>
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6">
-              <circle cx="12" cy="12" r="9" />
-              <polygon points="10,8.5 16,12 10,15.5" fill="currentColor" stroke="none" />
-            </svg>
-            <span>Video</span>
+          <button
+            type="button"
+            className="ed-4panel-item"
+            onClick={() => onSelect("video")}
+            title="Video"
+            aria-label="Add Video"
+          >
+            <VideoIcon size={22} />
           </button>
-          <button type="button" className="ed-4panel-item" onClick={() => onSelect("text")}>
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <path d="M5 6h14M12 6v13M9 19h6" />
-            </svg>
-            <span>Text</span>
+          <button
+            type="button"
+            className="ed-4panel-item"
+            onClick={() => onSelect("text")}
+            title="Text"
+            aria-label="Add Text"
+          >
+            <TypeIcon size={22} />
           </button>
         </div>
       )}
