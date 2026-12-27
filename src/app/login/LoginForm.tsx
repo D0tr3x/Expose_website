@@ -37,7 +37,7 @@ export default function LoginForm() {
           <LockIcon size={20} />
         </div>
       </div>
-      <h1 className="auth-title">Oxide Studio</h1>
+      <h1 className="auth-title">Exposé</h1>
       <p className="auth-sub">Enter your password to access the studio.</p>
       <div className="auth-divider" />
 
