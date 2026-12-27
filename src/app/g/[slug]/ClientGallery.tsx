@@ -295,13 +295,12 @@ export default function ClientGallery({
         </div>
       )}
 
-      {/* Non-Fixed Scrolling Header */}
+      {/* Non-Fixed Scrolling Header (matches reference design language) */}
       <header className="container cg-header">
         <h1 className={`cg-title is-${titleSize}`}>{title}</h1>
         <div className="cg-meta">
-          <span>{formatShootDate(shootDate)}</span>
-          <span className="cg-sep">·</span>
-          <span>
+          <span className="cg-meta-chip">{formatShootDate(shootDate)}</span>
+          <span className="cg-meta-chip">
             {plural(allPhotos.length, "photo")}
             {videoCount > 0 && `, ${plural(videoCount, "video")}`}
           </span>
@@ -309,20 +308,23 @@ export default function ClientGallery({
         <nav className="cg-nav" aria-label="Gallery actions">
           <button
             type="button"
-            className={`cg-nav-item${likedOnly ? " is-active" : ""}`}
+            className={`cg-nav-pill${likedOnly ? " is-active" : ""}`}
             onClick={() => setLikedOnly((v) => !v)}
           >
-            Liked ({likedPhotos.length})
+            <HeartIcon size={13} filled={likedOnly} />
+            <span>Liked</span>
+            <span className="cg-nav-count">{likedPhotos.length}</span>
           </button>
           <button
             type="button"
-            className={`cg-nav-item${selectMode ? " is-active" : ""}`}
+            className={`cg-nav-pill${selectMode ? " is-active" : ""}`}
             onClick={() => setSelectMode((v) => !v)}
           >
-            Select
+            {selectMode && <CheckIcon size={13} />}
+            <span>Select</span>
           </button>
           {allPhotos.length + videoCount > 0 && (
-            <a className="cg-nav-item" href={downloadAllUrl}>
+            <a className="cg-nav-pill is-primary" href={downloadAllUrl}>
               Download
             </a>
           )}

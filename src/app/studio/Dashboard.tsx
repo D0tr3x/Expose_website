@@ -275,43 +275,47 @@ export default function Dashboard({
               </Link>
               <div className="strip">
                 <div className="strip-main">
-                  <h2 className="strip-title">{g.title}</h2>
+                  <div className="strip-title-row">
+                    <h2 className="strip-title">{g.title}</h2>
+                    <StatusBadge g={g} />
+                  </div>
                   <div className="strip-meta">
-                    {plural(g.photoCount, "photo")}
-                    {g.videoCount > 0 && <>, {plural(g.videoCount, "video")}</>}
+                    <span>
+                      {plural(g.photoCount, "photo")}
+                      {g.videoCount > 0 && `, ${plural(g.videoCount, "video")}`}
+                    </span>
                     <span className="sep">·</span>
-                    {formatShootDate(g.shootDate)}
+                    <span>{formatShootDate(g.shootDate)}</span>
                     <span className="sep">·</span>
-                    {formatBytes(g.storageBytes)}
+                    <span>{formatBytes(g.storageBytes)}</span>
                   </div>
                 </div>
                 <div className="strip-actions">
-                  <StatusBadge g={g} />
-                  <button className="link-btn" onClick={() => setModal({ kind: "password", g })}>
+                  <button className="strip-pill" onClick={() => setModal({ kind: "password", g })}>
                     {g.hasPassword ? (
                       <>
                         Password <CheckIcon size={12} />
                       </>
                     ) : (
-                      "Set password"
+                      "Password"
                     )}
                   </button>
-                  <button className="link-btn" onClick={() => copyLink(g)}>
+                  <button className="strip-pill" onClick={() => copyLink(g)}>
                     Copy link
                   </button>
-                  <button className="link-btn" onClick={() => setModal({ kind: "feedback", g })}>
-                    <HeartIcon size={12} /> {g.likeCount} · {plural(g.commentCount, "comment")}
+                  <button className="strip-pill" onClick={() => setModal({ kind: "feedback", g })}>
+                    <HeartIcon size={13} /> {g.likeCount} · {g.commentCount}
                   </button>
-                  <button className="link-btn muted" onClick={() => toggleDisabled(g)}>
-                    {g.disabled ? "Enable link" : "Disable link"}
+                  <button className="strip-pill is-muted" onClick={() => toggleDisabled(g)}>
+                    {g.disabled ? "Enable" : "Disable"}
                   </button>
-                  <Link className="link-btn" href={`/studio/${g.slug}`}>
+                  <a className="strip-pill is-ext" href={`/g/${g.slug}`} target="_blank" rel="noreferrer">
+                    Live <ExternalLinkIcon size={12} />
+                  </a>
+                  <Link className="strip-pill is-primary" href={`/studio/${g.slug}`}>
                     Edit
                   </Link>
-                  <a className="link-btn" href={`/g/${g.slug}`} target="_blank" rel="noreferrer">
-                    Open live <ExternalLinkIcon size={11} />
-                  </a>
-                  <button className="link-btn danger" onClick={() => setModal({ kind: "delete", g })}>
+                  <button className="strip-pill is-danger" onClick={() => setModal({ kind: "delete", g })}>
                     Delete
                   </button>
                 </div>
