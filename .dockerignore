@@ -1,0 +1,17 @@
+node_modules/
+.next/
+.git/
+.gitignore
+data/
+.env
+.env.local
+.env*.local
+docs/
+*.tsbuildinfo
+*.log
+npm-debug.log*
+README.md
+PROJECT_SPEC.md
+GEMINI.md
+DECISIONS.md
+ANTIGRAVITY_PROMPT.md

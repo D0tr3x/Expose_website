@@ -471,8 +471,7 @@
   position: fixed;
   inset: 0;
   z-index: 100;
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(8px);
+  background: rgba(255, 255, 255, 0.94);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -621,16 +620,49 @@
   color: var(--text);
   cursor: pointer;
   white-space: nowrap;
-  transition: background var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
+  transition:
+    background var(--t-fast) var(--ease-out),
+    color var(--t-fast) var(--ease-out),
+    transform 100ms var(--ease-out);
 }
 .cg-lb-action:hover {
   background: #f3f4f6;
 }
+.cg-lb-action:active {
+  transform: scale(0.95);
+}
 .cg-lb-action.is-liked {
   color: #ef4444;
+  background: #fef2f2;
+}
+.cg-lb-action.is-liked:hover {
+  background: #fee2e2;
+}
+.cg-lb-heart-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.cg-lb-action.is-pop .cg-lb-heart-icon {
+  animation: cgHeartPop 320ms var(--ease-spring);
 }
 .cg-lb-action.is-selected {
   color: var(--green);
+  background: var(--green-soft);
+}
+.cg-lb-action.is-selected:hover {
+  background: #dcfce7;
+}
+.cg-lb-check-dot {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--green);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: cgCheckPop 240ms var(--ease-spring);
 }
 
 .cg-lb-sep {

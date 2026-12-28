@@ -521,11 +521,16 @@ export default function ClientGallery({
             <form className="cg-lb-bar" onSubmit={submitPhotoComment}>
               <button
                 type="button"
-                className={`cg-lb-action${interactions.likes[lightboxAsset.id] ? " is-liked" : ""}`}
+                className={`cg-lb-action${interactions.likes[lightboxAsset.id] ? " is-liked" : ""}${
+                  popId === lightboxAsset.id ? " is-pop" : ""
+                }`}
                 onClick={() => toggleLike(lightboxAsset.id)}
                 aria-label={interactions.likes[lightboxAsset.id] ? "Unlike photo" : "Like photo"}
+                aria-pressed={!!interactions.likes[lightboxAsset.id]}
               >
-                <HeartIcon size={15} filled={!!interactions.likes[lightboxAsset.id]} />
+                <span className="cg-lb-heart-icon">
+                  <HeartIcon size={15} filled={!!interactions.likes[lightboxAsset.id]} />
+                </span>
                 <span>{interactions.likes[lightboxAsset.id] ? "Liked" : "Like"}</span>
               </button>
 
@@ -534,8 +539,13 @@ export default function ClientGallery({
                 className={`cg-lb-action${selected.has(lightboxAsset.id) ? " is-selected" : ""}`}
                 onClick={() => toggleSelect(lightboxAsset.id)}
                 aria-label={selected.has(lightboxAsset.id) ? "Deselect photo" : "Select photo"}
+                aria-pressed={selected.has(lightboxAsset.id)}
               >
-                {selected.has(lightboxAsset.id) && <CheckIcon size={14} />}
+                {selected.has(lightboxAsset.id) && (
+                  <span className="cg-lb-check-dot" aria-hidden="true">
+                    <CheckIcon size={10} />
+                  </span>
+                )}
                 <span>{selected.has(lightboxAsset.id) ? "Selected" : "Select"}</span>
               </button>
 

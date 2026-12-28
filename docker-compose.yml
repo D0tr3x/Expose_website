@@ -1,0 +1,19 @@
+services:
+  expose:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: expose-gallery
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env.local
+    environment:
+      - DATA_DIR=/app/data
+      # Uncomment below ONLY if accessing over plain http:// on your home LAN (no HTTPS reverse proxy)
+      # - INSECURE_COOKIES=1
+    volumes:
+      # Mount any host folder, external drive, or NAS path here.
+      # Storage space readout automatically reflects the mounted drive's real capacity.
+      - ./data:/app/data

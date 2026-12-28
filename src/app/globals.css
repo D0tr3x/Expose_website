@@ -489,12 +489,15 @@ video {
 }
 
 .stat-card {
+  position: relative;
   padding: 20px 22px;
   background: #ffffff;
   border-radius: 18px;
   box-shadow: var(--shadow-card);
   cursor: grab;
   user-select: none;
+  touch-action: none;
+  will-change: transform;
   transition:
     transform var(--t-med) var(--ease-out),
     box-shadow var(--t-med) var(--ease-out),
@@ -507,9 +510,36 @@ video {
 .stat-card:active {
   cursor: grabbing;
 }
-.stat-card.is-dragging {
-  opacity: 0.45;
-  transform: scale(0.98);
+.stat-card.is-placeholder {
+  background: #fafafa;
+  border: 1.5px dashed #d4d4d4;
+  box-shadow: none;
+  transform: none !important;
+}
+.stat-card.is-placeholder > * {
+  opacity: 0;
+}
+.stat-card.is-floating {
+  position: fixed;
+  z-index: 90;
+  pointer-events: none;
+  cursor: grabbing;
+  transform: scale(1.035) rotate(0.6deg);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.14), 0 4px 12px rgba(0, 0, 0, 0.06);
+  transition: transform 140ms var(--ease-out), box-shadow 140ms var(--ease-out);
+}
+.stat-grip {
+  position: absolute;
+  top: 18px;
+  right: 16px;
+  color: #b5b5b5;
+  opacity: 0;
+  display: inline-flex;
+  transition: opacity var(--t-fast) var(--ease-out);
+}
+.stat-card:hover .stat-grip,
+.stat-grip.is-visible {
+  opacity: 1;
 }
 
 .stat-head {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { GallerySummary, StudioStats } from "@/lib/types";
@@ -9,6 +9,7 @@ import {
   CheckIcon,
   ExternalLinkIcon,
   FolderIcon,
+  GripIcon,
   HardDriveIcon,
   HeartIcon,
   ImageIcon,
@@ -49,7 +50,17 @@ export default function Dashboard({
   const [modal, setModal] = useState<ModalState>(null);
   const [toast, setToast] = useState("");
   const [statOrder, setStatOrder] = useState<StatId[]>(DEFAULT_STAT_ORDER);
-  const [dragStat, setDragStat] = useState<StatId | null>(null);
+  const [drag, setDrag] = useState<{
+    id: StatId;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    offsetX: number;
+    offsetY: number;
+  } | null>(null);
+  const cardEls = useRef<Map<StatId, HTMLDivElement>>(new Map());
+  const prevRects = useRef<Map<StatId, DOMRect>>(new Map());
 
   // Restore saved stat card order
   useEffect(() => {
@@ -69,28 +80,109 @@ export default function Dashboard({
     }
   }, []);
 
+  // FLIP animation: smoothly glide neighboring stat cards into their new slots
+  useLayoutEffect(() => {
+    if (prevRects.current.size === 0) return;
+    const oldRects = prevRects.current;
+    prevRects.current = new Map();
+
+    for (const [id, el] of cardEls.current.entries()) {
+      if (drag && drag.id === id) continue;
+      const old = oldRects.get(id);
+      if (!old) continue;
+      const now = el.getBoundingClientRect();
+      const dx = old.left - now.left;
+      const dy = old.top - now.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+
+      el.style.transition = "none";
+      el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+      void el.offsetWidth; // force reflow
+      el.style.transition = "transform 260ms cubic-bezier(0.22, 1, 0.36, 1)";
+      el.style.transform = "translate3d(0, 0, 0)";
+    }
+  }, [statOrder, drag]);
+
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(""), 2200);
     return () => clearTimeout(t);
   }, [toast]);
 
-  function reorderStat(fromId: StatId, toId: StatId) {
-    if (fromId === toId) return;
-    setStatOrder((prev) => {
-      const next = [...prev];
-      const fromIdx = next.indexOf(fromId);
-      const toIdx = next.indexOf(toId);
-      if (fromIdx < 0 || toIdx < 0) return prev;
-      const [item] = next.splice(fromIdx, 1);
-      next.splice(toIdx, 0, item);
-      try {
-        localStorage.setItem(STAT_ORDER_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
+  function snapshotRects() {
+    const map = new Map<StatId, DOMRect>();
+    for (const [id, el] of cardEls.current.entries()) {
+      map.set(id, el.getBoundingClientRect());
+    }
+    prevRects.current = map;
+  }
+
+  function startStatDrag(id: StatId, e: React.PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0) return;
+    const el = cardEls.current.get(id);
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const offsetX = e.clientX - rect.left;
+    const offsetY = e.clientY - rect.top;
+    let active = false;
+
+    function onMove(ev: PointerEvent) {
+      if (!active) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5) return;
+        active = true;
       }
-      return next;
-    });
+      setDrag({
+        id,
+        x: ev.clientX - offsetX,
+        y: ev.clientY - offsetY,
+        w: rect.width,
+        h: rect.height,
+        offsetX,
+        offsetY,
+      });
+
+      // Find which card the pointer is currently over
+      for (const [otherId, otherEl] of cardEls.current.entries()) {
+        if (otherId === id) continue;
+        const r = otherEl.getBoundingClientRect();
+        if (
+          ev.clientX >= r.left &&
+          ev.clientX <= r.right &&
+          ev.clientY >= r.top &&
+          ev.clientY <= r.bottom
+        ) {
+          snapshotRects();
+          setStatOrder((prev) => {
+            const fromIdx = prev.indexOf(id);
+            const toIdx = prev.indexOf(otherId);
+            if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return prev;
+            const next = [...prev];
+            const [picked] = next.splice(fromIdx, 1);
+            next.splice(toIdx, 0, picked);
+            try {
+              localStorage.setItem(STAT_ORDER_KEY, JSON.stringify(next));
+            } catch {
+              // ignore
+            }
+            return next;
+          });
+          break;
+        }
+      }
+    }
+
+    function onUp() {
+      setDrag(null);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    }
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
   }
 
   async function logout() {
@@ -229,26 +321,45 @@ export default function Dashboard({
       </header>
 
       <section className="stats-grid" aria-label="Studio summary (drag cards to reorder)">
-        {statOrder.map((id) => (
-          <div
-            key={id}
-            className={`stat-card${id === "storage" ? " is-wide" : ""}${dragStat === id ? " is-dragging" : ""}`}
-            draggable
-            onDragStart={(e) => {
-              setDragStat(id);
-              e.dataTransfer.effectAllowed = "move";
-            }}
-            onDragOver={(e) => {
-              e.preventDefault();
-              if (dragStat && dragStat !== id) reorderStat(dragStat, id);
-            }}
-            onDragEnd={() => setDragStat(null)}
-            title="Drag to reorder"
-          >
-            {renderStatCard(id)}
-          </div>
-        ))}
+        {statOrder.map((id) => {
+          const isPlaceholder = drag?.id === id;
+          return (
+            <div
+              key={id}
+              ref={(el) => {
+                if (el) cardEls.current.set(id, el);
+                else cardEls.current.delete(id);
+              }}
+              className={`stat-card${isPlaceholder ? " is-placeholder" : ""}`}
+              onPointerDown={(e) => startStatDrag(id, e)}
+              title="Drag to reorder"
+            >
+              <span className="stat-grip" aria-hidden="true">
+                <GripIcon size={13} />
+              </span>
+              {renderStatCard(id)}
+            </div>
+          );
+        })}
       </section>
+
+      {drag && (
+        <div
+          className="stat-card is-floating"
+          style={{
+            left: drag.x,
+            top: drag.y,
+            width: drag.w,
+            height: drag.h,
+          }}
+          aria-hidden="true"
+        >
+          <span className="stat-grip is-visible">
+            <GripIcon size={13} />
+          </span>
+          {renderStatCard(drag.id)}
+        </div>
+      )}
 
       {galleries.length === 0 ? (
         <div className="empty-state">

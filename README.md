@@ -79,6 +79,24 @@ Open `http://localhost:3000` (redirects to `/studio` → `/login`).
 
 ---
 
+## Docker (Home Server)
+
+Make sure `.env.local` exists (with `STUDIO_PASSWORD` and `SESSION_SECRET`), then build and start the container:
+
+```bash
+docker compose up -d --build
+```
+
+- Mounts `./data` (or any host drive/NAS path you edit in `docker-compose.yml`) to `/app/data`, so your galleries persist across rebuilds and the dashboard storage meter shows your real host drive capacity.
+- If you access the container over plain `http://` on your home LAN (without an HTTPS reverse proxy like Caddy/Nginx/Cloudflare Tunnel), uncomment `INSECURE_COOKIES=1` in `.env.local` or `docker-compose.yml`.
+- To update after pulling new changes:
+  ```bash
+  git pull
+  docker compose up -d --build
+  ```
+
+---
+
 ## Local Disk Storage Layout (`DATA_DIR`)
 
 All gallery data and media live in `DATA_DIR` (excluded from Git via `.gitignore`):
