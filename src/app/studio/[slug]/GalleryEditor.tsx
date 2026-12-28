@@ -48,9 +48,13 @@ export default function GalleryEditor({
   initialBlocks: ContentBlock[];
 }) {
   const [meta, setMeta] = useState<EditorMeta>(initialMeta);
-  const [history, setHistory] = useState<ContentBlock[][]>([initialBlocks]);
-  const [histIdx, setHistIdx] = useState(0);
-  const blocks = history[histIdx];
+  const [hist, setHist] = useState<{ entries: ContentBlock[][]; index: number }>({
+    entries: [initialBlocks],
+    index: 0,
+  });
+  const blocks = hist.entries[hist.index] ?? [];
+  const canUndo = hist.index > 0;
+  const canRedo = hist.index < hist.entries.length - 1;
 
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [publishing, setPublishing] = useState(false);
@@ -97,24 +101,36 @@ export default function GalleryEditor({
   });
 
   const commitBlocks = useCallback(
-    (next: ContentBlock[]) => {
-      setHistory((prev) => {
-        const sliced = prev.slice(0, histIdx + 1);
+    (
+      updater: ContentBlock[] | ((prev: ContentBlock[]) => ContentBlock[]),
+      opts?: { replaceLast?: boolean },
+    ) => {
+      setHist((h) => {
+        const current = h.entries[h.index] ?? [];
+        const next = typeof updater === "function" ? updater(current) : updater;
+        if (opts?.replaceLast && h.index > 0) {
+          const entries = h.entries.slice(0, h.index);
+          entries.push(next);
+          return { entries, index: entries.length - 1 };
+        }
+        const sliced = h.entries.slice(0, h.index + 1);
         const capped = sliced.length >= 60 ? sliced.slice(sliced.length - 59) : sliced;
-        return [...capped, next];
+        const entries = [...capped, next];
+        return { entries, index: entries.length - 1 };
       });
-      setHistIdx((i) => Math.min(i + 1, 59));
       setMeta((m) => ({ ...m, hasUnpublishedChanges: true }));
     },
-    [histIdx],
+    [],
   );
 
+  const lastTextEditRef = useRef<{ id: string; t: number }>({ id: "", t: 0 });
+
   function undo() {
-    if (histIdx > 0) setHistIdx((i) => i - 1);
+    setHist((h) => (h.index > 0 ? { ...h, index: h.index - 1 } : h));
   }
 
   function redo() {
-    if (histIdx < history.length - 1) setHistIdx((i) => i + 1);
+    setHist((h) => (h.index < h.entries.length - 1 ? { ...h, index: h.index + 1 } : h));
   }
 
   // Debounced autosave of draft.json
@@ -192,18 +208,24 @@ export default function GalleryEditor({
     else if (type === "video") block = { id: uid(), type: "video", asset: null, mode: "muted-loop" };
     else block = { id: uid(), type: "text", html: "", align: "left" };
 
-    const next = [...blocks];
-    next.splice(index, 0, block);
-    commitBlocks(next);
+    commitBlocks((prev) => {
+      const next = [...prev];
+      next.splice(index, 0, block);
+      return next;
+    });
     setOpenInsertAt(null);
   }
 
-  function updateBlock(id: string, updater: (b: ContentBlock) => ContentBlock) {
-    commitBlocks(blocks.map((b) => (b.id === id ? updater(b) : b)));
+  function updateBlock(
+    id: string,
+    updater: (b: ContentBlock) => ContentBlock,
+    opts?: { replaceLast?: boolean },
+  ) {
+    commitBlocks((prev) => prev.map((b) => (b.id === id ? updater(b) : b)), opts);
   }
 
   function deleteBlock(id: string) {
-    commitBlocks(blocks.filter((b) => b.id !== id));
+    commitBlocks((prev) => prev.filter((b) => b.id !== id));
     setOpenPillId(null);
   }
 
@@ -324,7 +346,7 @@ export default function GalleryEditor({
             <button
               type="button"
               className="ed-top-btn"
-              disabled={histIdx === 0}
+              disabled={!canUndo}
               onClick={undo}
               title="Undo (Ctrl+Z)"
             >
@@ -333,7 +355,7 @@ export default function GalleryEditor({
             <button
               type="button"
               className="ed-top-btn"
-              disabled={histIdx >= history.length - 1}
+              disabled={!canRedo}
               onClick={redo}
               title="Redo (Ctrl+Y)"
             >
@@ -403,11 +425,17 @@ export default function GalleryEditor({
                 updateBlock(block.id, (b) => (b.type === "video" ? { ...b, mode } : b));
                 setOpenPillId(null);
               }}
-              onChangeText={(next) =>
-                updateBlock(block.id, (b) =>
-                  b.type === "text" ? { ...b, html: next.html, align: next.align } : b,
-                )
-              }
+              onChangeText={(next) => {
+                const now = Date.now();
+                const coalesce =
+                  lastTextEditRef.current.id === block.id && now - lastTextEditRef.current.t < 600;
+                lastTextEditRef.current = { id: block.id, t: now };
+                updateBlock(
+                  block.id,
+                  (b) => (b.type === "text" ? { ...b, html: next.html, align: next.align } : b),
+                  { replaceLast: coalesce },
+                );
+              }}
             />
 
             <InsertDivider
