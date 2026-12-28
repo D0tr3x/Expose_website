@@ -242,11 +242,10 @@
 }
 
 .cg-text-block {
-  max-width: 72ch;
-  margin-inline: auto;
-  padding: 36px 12px;
+  width: 100%;
+  padding: 24px 0;
   font-size: 16px;
-  line-height: 1.65;
+  line-height: 1.6;
   color: var(--text);
 }
 .cg-text-block h1 {

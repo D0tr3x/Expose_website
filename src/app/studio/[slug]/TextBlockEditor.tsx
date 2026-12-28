@@ -111,7 +111,8 @@ export default function TextBlockEditor({
 
   function exec(cmd: string, value?: string, selectAllIfCollapsed = false) {
     restoreSelection(selectAllIfCollapsed);
-    document.execCommand("styleWithCSS", false, "true");
+    // Use semantic tags (<b>, <i>, <u>) for B/I/U; CSS styles for color
+    document.execCommand("styleWithCSS", false, cmd === "foreColor" ? "true" : "false");
     document.execCommand(cmd, false, value);
     emit();
   }
@@ -191,10 +192,10 @@ export default function TextBlockEditor({
             onChange={(e) => applyBlock(e.target.value)}
             aria-label="Text style"
           >
-            <option value="p">Paragraph</option>
             <option value="h1">Heading 1</option>
             <option value="h2">Heading 2</option>
             <option value="h3">Heading 3</option>
+            <option value="p">Paragraph</option>
           </select>
 
           <select

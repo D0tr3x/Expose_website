@@ -361,14 +361,30 @@ export default function GalleryEditor({
             >
               <RedoIcon size={13} /> Redo
             </button>
-            <a
+            <button
+              type="button"
               className="ed-top-btn"
-              href={`/g/${meta.slug}?preview=1`}
-              target="_blank"
-              rel="noreferrer"
+              onClick={async () => {
+                if (saveTimer.current) {
+                  clearTimeout(saveTimer.current);
+                  saveTimer.current = null;
+                }
+                setSaveState("saving");
+                try {
+                  const res = await fetch(`/api/studio/galleries/${meta.slug}/draft`, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ blocks }),
+                  });
+                  if (res.ok) setSaveState("saved");
+                } catch {
+                  setSaveState("error");
+                }
+                window.open(`/g/${meta.slug}?preview=1`, "_blank", "noopener,noreferrer");
+              }}
             >
               Preview
-            </a>
+            </button>
             <button
               type="button"
               className="ed-publish-btn"

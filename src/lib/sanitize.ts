@@ -52,6 +52,15 @@ export function sanitizeRichText(input: string): string {
           safeDecls.push(`font-size:${val}`);
         } else if (prop === "text-align" && /^(left|center|right)$/.test(val)) {
           safeDecls.push(`text-align:${val}`);
+        } else if (prop === "font-weight" && /^(bold|bolder|normal|[1-9]00)$/.test(val)) {
+          safeDecls.push(`font-weight:${val}`);
+        } else if (prop === "font-style" && /^(italic|oblique|normal)$/.test(val)) {
+          safeDecls.push(`font-style:${val}`);
+        } else if (
+          (prop === "text-decoration" || prop === "text-decoration-line") &&
+          /^(underline|none)$/.test(val)
+        ) {
+          safeDecls.push(`${prop}:${val}`);
         }
       }
       if (safeDecls.length) keptAttrs.push(`style="${safeDecls.join(";")}"`);
