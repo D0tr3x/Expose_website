@@ -11,7 +11,7 @@ on:
 
 env:
   REGISTRY: reg.kacanasolutions.com
-  IMAGE_NAME: reg.kacanasolutions.com/dotrex/oxidestudio
+  IMAGE_NAME: reg.kacanasolutions.com/dotrex/oxidestudio-gallery
 
 jobs:
   build-and-push:

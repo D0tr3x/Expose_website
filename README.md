@@ -33,8 +33,8 @@ A self-hosted, home-run client photography gallery and visual block editor built
 
 ### 2. Install & Configure
 ```bash
-git clone https://github.com/D0tr3x/Expose_website.git
-cd Expose_website
+git clone https://github.com/D0tr3x/oxidestudio-gallery.git
+cd oxidestudio-gallery
 npm install
 ```
 
