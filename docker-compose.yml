@@ -1,8 +1,11 @@
 services:
   expose:
+    # Option A (build locally):
     build:
       context: .
       dockerfile: Dockerfile
+    # Option B (pull prebuilt image from your private registry — comment out `build:` above):
+    # image: reg.kacanasolutions.com/dotrex:latest
     container_name: expose-gallery
     restart: unless-stopped
     ports:
